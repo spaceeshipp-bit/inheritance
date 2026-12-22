@@ -7,7 +7,7 @@ import { BOTS, COUSIN, QUICKCHAT, WILL } from '../../shared/constants.js';
 import { angleFromFacing } from '../../shared/senses.js';
 import { available } from '../../shared/will.js';
 import { Match } from '../../server/match.js';
-import { makeMatch, stepUntil, toVisit } from './helpers.js';
+import { breathe, makeMatch, stepUntil, toVisit } from './helpers.js';
 import { place, press, tick } from './scenario.js';
 
 const EAST = -Math.PI / 2;
@@ -190,8 +190,9 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
   let plants = 0, found = 0, framed = 0;
   let wishes = 0, wishBlessed = 0, blesses = 0, earned = 0, roomy = 0, roomyBlessed = 0;
   const perMatch: string[] = [];
-  beforeAll(() => {
+  beforeAll(async () => {
     for (const seed of SEEDS_50) {
+      await breathe();
       const m = new Match({
         players: [{ id: 'nana', name: 'Nana', isBot: true }, ...['c0', 'c1', 'c2', 'c3'].map((id) => ({ id, name: id, isBot: true }))],
         grandmaId: 'nana', options: { fullMatch: false, fillBots: true, pushGrandma: false, map: 'manor' },
@@ -224,6 +225,12 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
       });
       perMatch.push(`${mf}/${mp}`);
       const blessedSoon = (id: string, t: number): boolean => evs.some((w) => w.kind === 'will' && w.via === 'bless' && w.target === id && w.t >= t && w.t - t <= 3);
+      /** How much of (from, to] she spent on the floor. */
+      const lyingDead = (from: number, to: number): number => evs.reduce((n, d, i) => {
+        if (d.kind !== 'dead' || d.up) return n;
+        const up = evs.find((u, j) => j > i && u.kind === 'dead' && u.up)?.t ?? to;
+        return n + Math.max(0, Math.min(up, to) - Math.max(d.t, from));
+      }, 0);
       evs.forEach((e, i) => {
         if (e.kind === 'wish') { wishes++; if (blessedSoon(e.by, e.t)) wishBlessed++; }
         if (e.kind === 'compliment' && witnessed.get(i) && spare.get(i)) {
@@ -232,11 +239,12 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
         }
         if (e.kind === 'will' && e.via === 'bless') {
           blesses++;
-          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && e.t - x.t <= 3)) earned++;
+          // (Three seconds of being up and about: thanks owed when she drops to play dead are paid when she sits up.)
+          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && e.t - x.t - lyingDead(x.t, e.t) <= 3)) earned++;
         }
       });
     }
-  }, 180_000);
+  }, 300_000);
 
   it('she accuses the owner of planted evidence in 30-50% of plants across 50 seeded matches', () => {
     expect(plants).toBeGreaterThan(60);

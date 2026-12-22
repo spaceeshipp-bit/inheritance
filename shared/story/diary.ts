@@ -389,7 +389,7 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
   // Grey shoes, voices from above, lids and rails.
   const ash = d.ash.find((a) => a.seen);
   if (ash) add('ash', 9.3, true, ['{n} has new grey shoes. Suede, I think. Somebody is doing well for themselves.', '{n} has let their shoes go a shocking grey. I shall leave them some polish.'],
-    ash.pushedBy ? ['That is not suede. That is Grandpa. {o} pushed {n} into him.', 'They were clean this morning. {o} pushed {n} into Grandpa.'] : ['That is not suede. That is Grandpa.', 'That was Grandpa. {n} had walked straight through him.'], { o: ash.pushedBy ? f.nm(ash.pushedBy) : '' });
+    ash.pushedBy ? ['The grey is Grandpa. {o} pushed {n} into him.', 'They were clean this morning. {o} pushed {n} into Grandpa.'] : ['The grey is Grandpa.', 'The grey is Grandpa. {n} had walked straight through him.'], { o: ash.pushedBy ? f.nm(ash.pushedBy) : '' });
   const spoke = d.tannoy.find((t) => !t.seen);
   if (spoke) add('tannoy', 9.1, true, ['A voice from the ceiling said “{text}” I said thank you, Lord, and is that all?', 'Somebody on the loudspeaker said “{text}” The staff here are very frank.', 'Heard a voice say “{text}” Nobody there. I said amen to be on the safe side.'],
     ['It was {n}, at reception, with a finger on the button.', 'That was {n}. The management has asked for its microphone back.'], { text: saidFull(quoted(spoke.text, 100)) });

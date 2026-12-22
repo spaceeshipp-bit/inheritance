@@ -203,7 +203,7 @@ export class Hud {
     if (kind === 'gesture' || kind === 'dance') {
       const list = emotesFor(s.role === 'grandma' ? 'grandma' : 'cousin', kind);
       const note = (t: string) => (s.role === 'grandma' ? undefined : t === 'sweet' ? 'flattery' : t === 'rude' ? 'rude' : undefined);
-      this.wheel.open(kind, kind === 'gesture' ? 'Gesture...' : 'Dance...', list.map((d) => ({ label: d.name, note: note(d.tone) })));
+      this.wheel.open(kind, kind === 'gesture' ? 'Gesture...' : 'Dance...', list.map((d) => ({ label: d.name, note: d.id === 'our-secret' ? 'promise it all' : note(d.tone) })));
       return;
     }
     if (kind === 'quick') {
@@ -283,6 +283,9 @@ export class Hud {
       case 'practice':
         this.practice?.update(ev.done, ev.all);
         if (ev.all && s.match?.options.practice) markPractised(s.match.options.practice);
+        break;
+      case 'promise':
+        t.push(ev.again ? 'Nana whispers: “Still you, dear. Still not a word.”' : 'Nana whispers: “It is all going to you, dear. Not a word to the others.”', 'good', 6);
         break;
       case 'gesture': {
         // Aimed at you, or (Grandma) something she clearly saw a cousin do.

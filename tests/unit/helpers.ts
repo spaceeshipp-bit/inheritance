@@ -61,6 +61,12 @@ export function stepUntil(m: Match, pred: () => boolean, maxSecs = 60): boolean 
   return pred();
 }
 
+/**
+ * Let the test runner breathe between long simulated matches: it gives up on a
+ * worker that has not answered for a minute, however busy.
+ */
+export const breathe = (): Promise<void> => new Promise((r) => setImmediate(r));
+
 /** Skip the role reveal into the first visit. */
 export function toVisit(m: Match): void {
   m.start();

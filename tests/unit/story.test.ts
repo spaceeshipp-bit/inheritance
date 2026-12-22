@@ -48,7 +48,7 @@ describe("Nana's Diary", () => {
       { t: 10, kind: 'will', target: 'b', moved: -5, via: 'tut' }, { t: 11, kind: 'will', target: 'b', moved: 9, via: 'takeover' },
     ]));
     expect(d.entries.map((e) => [e.name, e.net])).toEqual([['Agatha', 10], ['Barnaby', -5], ['Clementine', 0], ['Dudley', 0]]);
-    expect(d.footnote).toContain('J. Pettigrew, solicitor');
+    expect(d.footnote).toContain('J.\u00a0Pettigrew, solicitor');
   });
 
   it('she believes the evidence; the pencil names who carried it there', () => {
@@ -172,6 +172,7 @@ describe('the front page', () => {
       // On their own, so that nothing better crowds them out.
       ...([[RICH[0], RICH[1]], [RICH[8]], [RICH[10]], [RICH[14]], [RICH[23]], [RICH[21]], [RICH[22]]] as LogEvent[][]).map((e) => story(e)),
       story([RICH[1]], { shares: { a: 50, b: 50, c: 0, d: 0 }, votedWorst: 'c', votes: { c: 2 }, grandmaScore: 12 }),
+      story([{ t: 5, kind: 'promise', to: 'a' }, { t: 9, kind: 'promise', to: 'b' }]),
       story([{ t: 1, kind: 'dead', up: false }, { t: 3, kind: 'rude', by: 'a', emote: 'grave-stomp', at: 'g', atNana: true, seen: true }, { t: 9, kind: 'dead', up: true }], {
         moments: [{ kind: 'graveside', t: 3, actor: 'a', text: '' }, { kind: 'mourner', t: 4, actor: 'b', text: '' }],
       }),
@@ -193,7 +194,7 @@ describe('the front page', () => {
       return parts.length > 0 && [...seen].some((s) => parts.every((x) => s.toLowerCase().includes(x.toLowerCase())));
     }));
     const missing = (Object.keys(COPY) as (keyof typeof COPY)[]).filter((k) => !kinds.includes(k));
-    expect(missing.filter((k) => k !== 'promise')).toEqual([]);
+    expect(missing).toEqual([]);
   });
 
   it('reports what happened: who did it, to whom, and what Nana did about it', () => {
@@ -360,7 +361,7 @@ describe('the log behind it (server)', () => {
     expect(m.phaseEndsAt - m.time).toBeGreaterThan(20);
     m.handle('nobody', { t: 'read' });
     expect(m.phaseEndsAt - m.time).toBeGreaterThan(20);
-    m.handle('c', { t: 'read' });
+    m.setConnected('c', false); // the last one reading closes the tab
     expect(m.phaseEndsAt - m.time).toBeLessThanOrEqual(1);
   });
 });

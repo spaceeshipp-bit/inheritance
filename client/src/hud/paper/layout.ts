@@ -84,8 +84,9 @@ class Sheet {
   justified(x: number, y: number, line: string, face: Face, width: number, last: boolean): void {
     const words = line.split(' ');
     const natural = this.m(line, face);
-    if (last || words.length < 3 || natural < width * 0.7) { this.text(x, y, line, face); return; }
     const gap = (width - words.reduce((n, w) => n + this.m(w, face), 0)) / (words.length - 1);
+    // Rivers of white are worse than a ragged edge.
+    if (last || words.length < 3 || natural > width || gap > face.size * 0.72) { this.text(x, y, line, face); return; }
     let at = x;
     for (const w of words) { this.text(at, y, w, face); at += this.m(w, face) + gap; }
   }
@@ -152,7 +153,9 @@ function masthead(s: Sheet, p: FrontPage): number {
 
 function leadStory(s: Sheet, p: FrontPage, top: number, bottom: number): void {
   const wide = 2 * COL + GUT;
-  const h = headline(p.lead.headline, wide, 52, 28, 2, s.m);
+  // One line right across if it will go in large type, else two.
+  const banner = headline(p.lead.headline, wide, 68, 52, 1, s.m);
+  const h = banner.lines.length === 1 ? banner : headline(p.lead.headline, wide, 52, 28, 2, s.m);
   let y = top;
   for (const l of h.lines) { y += h.face.size * 1.02; s.text(M + wide / 2, y - h.face.size * 0.16, l, h.face, 'center'); }
   const deck: Face = { size: sized(18, 13, wide * 1.0, (z) => s.m(p.lead.deck, { size: z, italic: true })), italic: true };
@@ -177,7 +180,7 @@ function leadStory(s: Sheet, p: FrontPage, top: number, bottom: number): void {
   const size = sized(18.5, 12, room, (z) => { const c = cols(z); return minCut + capH + c.right * c.lh; });
   const c = cols(size);
   // Spare lines go to the picture; what it cannot use, to the leading of the left column.
-  const cutH = Math.min(COL * 0.92, room - capH - c.right * c.lh - 2);
+  const cutH = Math.min(COL, room - capH - c.right * c.lh - 2);
   const lh = c.right > 0 ? c.lh : Math.min(c.lh * 1.12, room / Math.max(1, c.left));
   const face: Face = { size };
   const first = [...p.lead.paras[0]][0] ?? '';
@@ -198,11 +201,11 @@ function sideStories(s: Sheet, stories: readonly PaperStory[], x: number, top: n
   const room = bottom - top, n = stories.length;
   const heads = stories.map((st) => headline(st.headline, COL, 25, 17, n > 1 ? 3 : 4, s.m));
   const need = (z: number): number => stories.reduce((sum, st, i) => sum + heads[i].lines.length * heads[i].face.size * 1.08 + 8 + setParas(st.paras, { size: z }, COL, s.m).length * z * LEAD, 0) + (n - 1) * 20;
-  const size = sized(16, 11.5, room, need);
+  const size = sized(17, 11.5, room, need);
   const extra = Math.max(0, room - need(size));
   const lines = stories.map((st) => setParas(st.paras, { size }, COL, s.m));
   const total = lines.reduce((a, l) => a + l.length, 0);
-  const lh = size * LEAD + Math.min(3, extra / Math.max(1, total));
+  const lh = size * LEAD + Math.min(4, extra / Math.max(1, total));
   const between = 20 + Math.min(18, Math.max(0, extra - (lh - size * LEAD) * total) / n);
   let y = top;
   stories.forEach((_, i) => {

@@ -161,6 +161,8 @@ export type GameEvent =
    * clearly saw a cousin make (`at` is whoever it was aimed at, or null).
    */
   | { e: 'gesture'; by: string; emote: EmoteId; at: string | null }
+  /** Only to the cousin she whispers it to: Nana says it is all going to them (`again`: she has told them before). */
+  | { e: 'promise'; again: boolean }
   /** Practice rounds: the checklist steps done so far (shared/practice.ts), and whether that is all of them. */
   | { e: 'practice'; done: string[]; all: boolean }
   | { e: 'toast'; text: string };

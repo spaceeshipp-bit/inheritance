@@ -10,7 +10,7 @@ import type { LogEvent } from '../../shared/types.js';
 import { ANNOUNCEMENTS, announcement, catPitch, catShot, hazardsOf, lineUp, mentions } from '../../server/housetricks.js';
 import { Match } from '../../server/match.js';
 import { MAX_CHAT, MAX_NAME } from '../../server/validate.js';
-import { makeMatch, stepUntil, toVisit } from './helpers.js';
+import { breathe, makeMatch, stepUntil, toVisit } from './helpers.js';
 import { place, press, tick, yawTo } from './scenario.js';
 
 const HUMANS = ['g', 'a', 'b', 'c', 'd'];
@@ -144,7 +144,12 @@ function play(map: MapId, seed: number, full = false): Played {
 describe('bots using the house: a treat, not a queue', () => {
   const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
   const runs = {} as Record<'parlour' | 'cruise' | 'carehome', Played[]>;
-  beforeAll(() => { for (const map of ['parlour', 'cruise', 'carehome'] as const) runs[map] = SEEDS.map((s) => play(map, s * 31 + 7)); }, 180_000);
+  beforeAll(async () => {
+    for (const map of ['parlour', 'cruise', 'carehome'] as const) {
+      runs[map] = [];
+      for (const s of SEEDS) { runs[map].push(play(map, s * 31 + 7)); await breathe(); }
+    }
+  }, 240_000);
   const per = (rs: Played[], kind: Kind): number[] => rs.map((r) => r.log.filter((e) => e.kind === kind && 'by' in e && e.by !== null).length);
   const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 

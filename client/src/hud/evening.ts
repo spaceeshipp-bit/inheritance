@@ -108,10 +108,10 @@ class DiaryView {
       this.root.style.setProperty('--gap', String(gap));
       return holds();
     };
-    const big = this.root.clientHeight > 700 ? 24 : 21;
+    const big = Math.max(18, Math.min(32, Math.round(this.root.clientHeight / 31)));
     let ok = false;
-    for (let size = big; size >= 16.5 && !ok; size -= 0.5) ok = set(size, 1);
-    for (let size = 18; size >= 10 && !ok; size -= 0.5) ok = set(size, 0);
+    for (let size = big; size >= big * 0.78 && !ok; size -= 0.5) ok = set(size, 1);
+    for (let size = big * 0.86; size >= 10 && !ok; size -= 0.5) ok = set(size, 0);
     show(this.doodle, true);
     show(this.doodle, holds());
   }

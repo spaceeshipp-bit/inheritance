@@ -123,6 +123,7 @@ for (const id of MAP_IDS) {
         expect(m.mapDef.id).toBe(id);
         m.start();
         const last = new Map<string, Vec3>();
+        const buried = new Set<string>();
         let phase = m.phase, visit = m.visitIndex;
         while (m.phase !== 'reading' && m.time < 600) {
           m.step(1 / 30);
@@ -130,7 +131,10 @@ for (const id of MAP_IDS) {
           for (const c of m.chars.values()) {
             const was = last.get(c.id);
             // Brought back without having fallen through a drop zone (overboard is allowed: it is the point).
-            if (same && was && flatDist(was, c.body.pos) > 1.5 && !inDrop(was, def)) lost++;
+            // Into a coffin is allowed too: from its foot to the middle of it is about this far.
+            const shutIn = !!c.buriedIn && !buried.has(c.id);
+            if (c.buriedIn) buried.add(c.id); else buried.delete(c.id);
+            if (same && was && flatDist(was, c.body.pos) > 1.5 && !inDrop(was, def) && !shutIn) lost++;
             if (!insideMap(c.body.pos, def, 0.6, 2) && !inDrop(c.body.pos, def)) lost++;
             last.set(c.id, { ...c.body.pos });
           }

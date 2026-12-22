@@ -15,11 +15,11 @@
 // events her client is sent (crashes, voices, shoves within earshot, tattles,
 // found evidence, wishes...) and what she can see right now (canSeeNow). She
 // never reads the secret log.
-import { BOTS, COUSIN, CRIME_SCENE, DINNER, GRANDMA, HEARING_AID, QUICKCHAT, SENSES, TANNOY, WILL, WISH } from '../shared/constants.js';
+import { BOTS, COUSIN, CRIME_SCENE, DINNER, GRANDMA, HEARING_AID, QUICKCHAT, SECRET, SENSES, TANNOY, WILL, WISH } from '../shared/constants.js';
 import type { GameEvent, InputMsg } from '../shared/protocol.js';
 import { angleFromFacing, dist, flatDist, visionBand } from '../shared/senses.js';
 import type { LogEvent, PropKind, Vec3 } from '../shared/types.js';
-import { PROP_MID, eyeOf, lineOfSight } from '../shared/sight.js';
+import { CHEST_HEIGHT, PROP_MID, eyeOf, lineOfSight } from '../shared/sight.js';
 import { available } from '../shared/will.js';
 import { forwardOf, yawToward, wrapAngle } from '../shared/movement.js';
 import { EMOTES, type EmoteId } from '../shared/emotes.js';
@@ -255,6 +255,11 @@ export class CousinBot implements Bot {
   /** The house's tricks: their own dice too, and when to look round for the next chance. */
   private trng: () => number;
   private nextLookAt = 0;
+  /** Ticks spent in Nana's space, backing away from her and getting nowhere. */
+  private cornered = 0;
+  private sidle = { until: -Infinity, x: -1 };
+  /** Nana's whisper (when it began) this bot has already drawn its own conclusions from. */
+  private sawSecret = -Infinity;
   /** The collapse (her deadFrom) this bot has already reacted to. */
   private graveFor = -Infinity;
   /**
@@ -305,6 +310,10 @@ export class CousinBot implements Bot {
       this.crashes.push({ t: m.time, pos: { ...ev.pos } });
       if (this.crashes.length > 12) this.crashes.shift();
       if (dist(ev.pos, c.body.pos) < 8 && m.rng() < 0.25) this.say(3); // "Wasn't me!"
+    } else if (ev.e === 'promise') {
+      // It is all going to me! Best behaviour, for a while.
+      this.nextSabotageAt = Math.max(this.nextSabotageAt, m.time + BOTS.secret.loyal * this.pace());
+      this.nextComplimentAt = Math.min(this.nextComplimentAt, m.time + 3);
     } else if (ev.e === 'shove' && ev.victim === this.id && ev.by && ev.by !== this.id) {
       this.grudge(ev.by);
       if (m.rng() < 0.35) this.say(m.rng() < 0.5 ? 7 : 1); // "Help!" / "It was HIM!"
@@ -398,11 +407,21 @@ export class CousinBot implements Bot {
     const m = this.m, T = BOTS.tricks, t = this.task;
     if (m.phase !== 'visit' || this.atDinner() || c.holding || m.time < this.nextLookAt) return;
     this.nextLookAt = m.time + T.lookEvery;
+    this.noticeSecret(c);
     if (t && t.k !== 'wander' && t.k !== 'idle' && t.k !== 'shove' && t.k !== 'break') return;
     const next = (this.sabotageReady() ? this.disposeTask(c) ?? this.catTask(c, t?.k === 'break') : null) ?? (t?.k === 'wander' ? this.tannoyTask(c) : null);
     if (!next) return;
     this.task = next;
     this.walker.reset();
+  }
+
+  /** Nana, finger to her lips, leaning towards somebody who is not me: what has she promised them? */
+  private noticeSecret(c: Char): void {
+    const m = this.m, g = m.grandma, e = g?.emote;
+    if (!g || !e || e.id !== 'our-secret' || e.at === this.sawSecret || !this.sees(c, g.body.pos, BOTS.secret.sees)) return;
+    this.sawSecret = e.at;
+    const to = m.aimedAt(g);
+    if (to && to.id !== this.id && flatDist(to.body.pos, g.body.pos) <= SECRET.range) this.grudge(to.id);
   }
 
   /**
@@ -419,7 +438,7 @@ export class CousinBot implements Bot {
     for (const id of m.cousinIds) {
       const o = m.chars.get(id);
       if (id === this.id || !o || o.state !== 'normal' || o.buriedIn || !this.fairGame(id)) continue;
-      if (flatDist(o.body.pos, c.body.pos) > T.disposeRange || !this.spots(c, o.body.pos, T.disposeRange)) continue;
+      if (flatDist(o.body.pos, c.body.pos) > T.disposeRange || !this.sees(c, o.body.pos, T.disposeRange)) continue;
       if (g && sameFloor(o.body.pos, g.body.pos) && flatDist(o.body.pos, g.body.pos) < BOTS.victimClearOfNana) continue;
       for (const hazard of hazards) {
         if (hazard.kind === 'ash' && o.ashy > 0) continue; // they are grey already
@@ -843,9 +862,20 @@ export class CousinBot implements Bot {
     const g = this.m.grandma;
     if (!g || !sameFloor(g.body.pos, c.body.pos)) return;
     if (inp.shove || inp.interact || inp.plant || inp.secondary) return; // mid-action: finish it first
-    if (flatDist(c.body.pos, g.body.pos) >= this.personalSpace()) return;
+    if (flatDist(c.body.pos, g.body.pos) >= this.personalSpace()) { this.cornered = 0; return; }
+    this.cornered = Math.hypot(c.body.vel.x, c.body.vel.z) < 0.25 ? this.cornered + 1 : 0;
     inp.yaw = yawToward(g.body.pos.x - c.body.pos.x, g.body.pos.z - c.body.pos.z);
-    inp.move = { x: 0, z: -1 };
+    if (this.cornered > 3) {
+      // Whichever side has the room.
+      const room = (x: number): number => {
+        const f = forwardOf(inp.yaw - (x * Math.PI) / 2), want = { x: c.body.pos.x + f.x * 0.9, y: c.body.pos.y, z: c.body.pos.z + f.z * 0.9 };
+        return -flatDist(freePoint(want), want);
+      };
+      this.sidle = { until: this.m.time + 0.8, x: room(1) >= room(-1) ? 1 : -1 };
+      this.cornered = -20;
+    }
+    // Something behind (a pedestal, a sofa): out along it, one way and then the other.
+    inp.move = this.m.time < this.sidle.until ? { x: this.sidle.x, z: -0.3 } : { x: 0, z: -1 };
     inp.run = false;
   }
 
@@ -1275,6 +1305,11 @@ export class CousinBot implements Bot {
     return dist(c.body.pos, p) <= range && lineOfSight(eyeOf(c.body.pos), { x: p.x, y: p.y + PROP_MID, z: p.z });
   }
 
+  /** The same for a person standing there: their head and shoulders, over the furniture. */
+  private sees(c: Char, p: Vec3, range: number): boolean {
+    return dist(c.body.pos, p) <= range && lineOfSight(eyeOf(c.body.pos), { x: p.x, y: p.y + CHEST_HEIGHT, z: p.z });
+  }
+
   private reachable(c: Char, p: Vec3): boolean {
     const dy = p.y - c.body.pos.y;
     return flatDist(c.body.pos, p) <= COUSIN.reach - 0.05 && dy > -0.6 && dy < 2;
@@ -1336,6 +1371,8 @@ export class GrandmaBot implements Bot {
   /** Playing dead: when she means to drop this visit, and when she gets up again. */
   private deadAt = Infinity;
   private riseAt = Infinity;
+  /** When she next means to promise somebody everything. */
+  private secretAt = Infinity;
   /** Her own dice for playing dead, so adding it left the match's other rolls (and the tuned bot tests) as they were. */
   private drng: () => number;
   private planned = -1;
@@ -1682,6 +1719,7 @@ export class GrandmaBot implements Bot {
       this.parchment = m.rng() < 0.7 ? { openAt: m.time + len * (0.25 + m.rng() * 0.4), setAt: 0, closeAt: 0, visit: m.visitIndex } : null;
       this.summonAt = m.rng() < 0.5 ? m.time + len * (0.3 + m.rng() * 0.5) : Infinity;
       this.deadAt = this.drng() < 0.35 ? m.time + len * (0.2 + this.drng() * 0.5) : Infinity;
+      this.secretAt = this.drng() < BOTS.secret.chance ? m.time + len * (0.15 + this.drng() * 0.3) : Infinity;
       this.seenWith.clear();
       this.noticed.clear();
       this.sightings.clear();
@@ -1725,6 +1763,14 @@ export class GrandmaBot implements Bot {
         return;
       }
       this.deadAt = m.time + 4;
+    }
+    // Our Little Secret: whoever is standing in front of her when the mood takes her. Never just the once, if she can help it.
+    if (m.time >= this.secretAt && !g.emote && !g.parchmentOpen) {
+      const to = m.aimedAt(g);
+      if (to && to.role === 'cousin' && to.state === 'normal' && flatDist(to.body.pos, g.body.pos) < SECRET.range - 0.4 && m.canSeeNow(to.body.pos)) {
+        m.handleEmote(this.id, 'our-secret');
+        this.secretAt = m.time + (m.phaseEndsAt - m.time) * (0.25 + this.drng() * 0.5);
+      }
     }
     // Scheduled reactions.
     if (this.reactions.some((r) => r.at <= m.time)) {

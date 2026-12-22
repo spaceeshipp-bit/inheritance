@@ -234,6 +234,13 @@ export const COFFIN = { buried: 6, knockGap: 0.6, knockRange: 12 } as const;
 export const PLAY_DEAD = { max: 12, minDown: 1.5, peek: 5, peekDark: 2.5 } as const;
 
 /**
+ * Our Little Secret: Nana, finger to her lips, tells a cousin within `range` m
+ * that it is all going to them. Only they get the words; anybody looking sees
+ * the whisper. She may tell as many of them as she likes.
+ */
+export const SECRET = { range: 2.5 } as const;
+
+/**
  * Grandpa's ashes. The urn, broken, leaves a pile `pileRadius` m across; whoever
  * walks (or is shoved) through it leaves `prints` grey footprints, one every
  * `stride` m. Cousins see every print; Grandma only the ones she has laid eyes on.
@@ -431,6 +438,12 @@ export const BOTS = {
     tannoySuspicion: 0.5,
     tannoyTut: 0.2,
   },
+  /**
+   * Our Little Secret. A bot Nana makes a promise in this many of her visits; a
+   * bot cousin who has been promised it all is good for `loyal` s, and one who
+   * sees the whisper go to somebody else (within `sees` m) holds it against them.
+   */
+  secret: { chance: 0.75, loyal: 40, sees: 9 },
   /** The bot Grandma: chances she reacts to what she perceives. */
   grandma: {
     blessWish: 0.9,

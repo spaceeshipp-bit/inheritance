@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BOTS, WISH } from '../../shared/constants.js';
 import { flatDist } from '../../shared/senses.js';
 import { Match } from '../../server/match.js';
+import { breathe } from './helpers.js';
 
 const EMOTE_NAMES = new Set(Object.values(EMOTES).map((d) => d.name));
 
@@ -64,8 +65,8 @@ function run(seed: number): Run {
 }
 
 describe("bots give Nana room (P13)", () => {
-  let runs: Run[] = [];
-  beforeAll(() => { runs = [21, 22, 23, 24, 25, 26].map(run); }, 120_000);
+  const runs: Run[] = [];
+  beforeAll(async () => { for (const seed of [21, 22, 23, 24, 25, 26]) { runs.push(run(seed)); await breathe(); } }, 120_000);
 
   it(`bot cousins keep out of her personal space (${BOTS.personalSpace} m)`, () => {
     const ticks = runs.reduce((a, r) => a + r.ticks, 0);
@@ -76,6 +77,22 @@ describe("bots give Nana room (P13)", () => {
     // Nobody lingers at her elbow.
     for (const r of runs) expect(r.longestInside).toBeLessThan(1.5);
   });
+
+  it('backed against something with Nana in front, a bot sidles out instead of standing there', () => {
+    // Seed 24, once: pinned between her and a pedestal for as long as she cared to stand.
+    const m = new Match({
+      players: [{ id: 'nana', name: 'Nana', isBot: false }, ...COUSINS.map((id) => ({ id, name: id, isBot: true }))],
+      grandmaId: 'nana', options: { fullMatch: false, fillBots: true, pushGrandma: false, map: 'manor' }, fast: false, seed: 24, send: () => {},
+    });
+    m.start();
+    while (m.phase !== 'visit') m.step(1 / 30);
+    const at = { x: -7.6525, z: -4.6424 }, her = { x: -6.677, z: -4.95 };
+    const hold = (id: string, p: { x: number; z: number }): void => { const c = m.chars.get(id)!; c.body.pos = { x: p.x, y: 0, z: p.z }; c.body.vel = { x: 0, y: 0, z: 0 }; };
+    hold('c2', at);
+    let inside = 0;
+    for (let i = 0; i < 120; i++) { hold('nana', her); m.step(1 / 30); if (flatDist(m.chars.get('c2')!.body.pos, m.chars.get('nana')!.body.pos) < BOTS.personalSpace) inside++; }
+    expect(inside / 30).toBeLessThan(2.5);
+  }, 20_000);
 
   it(`compliments are paid from ${BOTS.complimentMin}-${BOTS.complimentMax} m, where she hears them clearly`, () => {
     const ds = runs.flatMap((r) => r.compliments);

@@ -237,6 +237,16 @@ export function emoteSynth(kind: EmoteSound, s: SynthCtx): number {
       for (let i = 0; i < 3; i++) click(s, t + i * 0.2, 3200, 0.35, 0.018);
       return 0.65;
     }
+    case 'shh': {
+      // Shhhh: breath through the teeth, a short one and then a long one.
+      for (const [at, len, g] of [[0, 0.16, 0.28], [0.26, 0.62, 0.34]] as const) {
+        const n = noiseSrc(s, t + at, len + 0.05);
+        const hp = filter(ctx, 'highpass', 2600, 0.7), bp = filter(ctx, 'peaking', 5200, 1.1);
+        const e = env(ctx, t + at, 0.04, g, len);
+        n.connect(hp).connect(bp).connect(e).connect(out);
+      }
+      return 0.95;
+    }
     case 'gasp': {
       const n = noiseSrc(s, t, 0.45);
       const bp = filter(ctx, 'bandpass', 800, 1.2);

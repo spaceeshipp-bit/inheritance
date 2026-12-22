@@ -88,7 +88,7 @@ const AS_IS = new Set(['id', 'name', 'map', 'picture']);
 /** The page as a printer would set it: every straight apostrophe curled. */
 export function printed<T>(page: T): T {
   const set = (v: unknown, key: string): unknown =>
-    typeof v === 'string' ? (AS_IS.has(key) ? v : v.replace(/'/g, '’'))
+    typeof v === 'string' ? (AS_IS.has(key) ? v : v.replace(/'/g, '’').replace('J. Pettigrew', 'J.\u00a0Pettigrew'))
       : Array.isArray(v) ? v.map((x) => set(x, key))
         : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, set(x, k)]))
           : v;

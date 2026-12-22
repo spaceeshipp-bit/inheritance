@@ -11,10 +11,10 @@ import { makeMatch, stepUntil } from './helpers.js';
 const events = (box: ReturnType<typeof humanMatch>['box'], id: string, e: string) => box.events(id, e) as unknown as Record<string, unknown>[];
 
 describe('the emote wheels', () => {
-  it('give cousins eight gestures and six dances, Nana six and three, all with words for every use', () => {
+  it('give cousins eight gestures and six dances, Nana seven and three, all with words for every use', () => {
     expect(emotesFor('cousin', 'gesture')).toHaveLength(8);
     expect(emotesFor('cousin', 'dance')).toHaveLength(6);
-    expect(emotesFor('grandma', 'gesture')).toHaveLength(6);
+    expect(emotesFor('grandma', 'gesture')).toHaveLength(7);
     expect(emotesFor('grandma', 'dance')).toHaveLength(3);
     for (const d of Object.values(EMOTES)) {
       for (const s of [d.name, d.pop, d.does, d.did, d.saw]) expect(s.length).toBeGreaterThan(0);

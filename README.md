@@ -105,7 +105,9 @@ the urn and whoever treads in him leaves a trail of grey footprints, so shove a 
 stealing and planting, shoves and ragdolls, wishes, tattling, quick chat, gestures and dances (sweet ones
 flatter, rude ones are noted if she catches you), Family Dinner round each map's table, the reading of
 the will with What Nana Saw (replays of her view beside the truth) and her reasons in the margin, a
-curtain call, the family vote, moments, bots for either role, proximity voice with Grandma's hearing,
+curtain call, the family vote, Nana's Diary (what she believed of each cousin, with the truth pencilled in)
+and the front page of the local paper (this match, as reported: save it as a picture), promises Nana makes
+to one cousin at a time (Our Little Secret, on her gesture wheel), moments, bots for either role (who use the coffins, the rail, the ashes, the cat and the tannoy), proximity voice with Grandma's hearing,
 rejoining, Grandma's lie-down and take-over, settings.
 
 Not yet: practice rounds against bots, Steam features (see docs/STEAM.md), public quick-play,

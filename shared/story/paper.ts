@@ -298,7 +298,9 @@ export function writeFrontPage(input: StoryInput): FrontPage {
     const v = slotsOf(s), c = COPY[s.kind];
     const headline = cap(pen.line(c.headlines, v));
     const after = cap(aftermath(f, s, pen));
-    const paras = [cap(pen.line(c.opens, v)), after, full || !after ? cap(quote(s)) : ''];
+    const open = cap(pen.line(c.opens, v));
+    // A short story gets somebody's opinion of it as well.
+    const paras = [open, after, full || !after || open.length + after.length < 190 ? cap(quote(s)) : ''];
     if (full && !after) paras.push(cap(quote(s)));
     return { headline, paras: paras.filter(Boolean) };
   };

@@ -9,7 +9,7 @@
 // for the wrong player.
 import {
   COUSIN, COUSINS, CRIME_SCENE, DISCONNECT, FULL_VISITS, GRANDMA, HEARING_AID, HEIRLOOM, INTERMISSION_TIME, MISHEARD,
-  PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
+  PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SECRET, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
   SPECTACLES, STORM, TICK_HZ, VISITS, VOICE, VOTE_TIME, WILL, WISH, INPUT, PROTOCOL_VERSION, DINNER, ASH, PLAY_DEAD, COFFIN, TANNOY,
 } from '../shared/constants.js';
 import { HEIRLOOM_VARIANTS, MAP_IDS, groundHeight, mapById, type MapDef, type MapId } from '../shared/map.js';
@@ -429,6 +429,7 @@ export class Match {
     this.grandmaId = cfg.grandmaId;
     this.humans = cfg.players.filter((p) => !p.isBot).map((p) => p.id);
     this.log = new EventLog((id) => this.nameOf(id));
+    this.log.nana = this.grandmaId;
 
     let cousinIndex = 0;
     for (const p of cfg.players) {
@@ -1009,6 +1010,7 @@ export class Match {
     const target = this.aimedAt(c, !!def.away);
     const at = target?.id ?? null;
     const g = this.grandma;
+    if (def.id === 'our-secret' && c === g && target && this.phase === 'visit' && !this.pause && this.confide(c, target)) return;
     if (target && target !== g) this.emit(target.id, { e: 'gesture', by: c.id, emote: def.id, at });
     if (c.role === 'grandma' || !g) return;
     if (this.phase !== 'visit' || this.pause) return;
@@ -1020,6 +1022,31 @@ export class Match {
     } else if (def.tone === 'sweet' && atNana && per.identifiable && per.dist <= EMOTE.sweetRange) {
       this.log.add({ t: this.time, kind: 'compliment', by: c.id, line: def.name });
     }
+  }
+
+  /**
+   * Our Little Secret: Nana tells the cousin in front of her that it is all
+   * going to them. They get the words, privately; she gets the running total;
+   * everybody else gets only what they could see, a finger to her lips. True if
+   * they were close enough to hear it. She has to be able to tell who it is, and
+   * is never told a name she could not have put to the shape in front of her.
+   */
+  private confide(g: Char, to: Char): boolean {
+    if (dist(g.body.pos, to.body.pos) > SECRET.range) {
+      this.emit(g.id, { e: 'toast', text: 'Closer, dear. Nobody can hear a whisper from there.' });
+      return false;
+    }
+    if (!this.canSeeNow(to.body.pos)) {
+      this.emit(g.id, { e: 'toast', text: 'Who is that? You cannot leave everything to a smudge.' });
+      return false;
+    }
+    const told = new Set(this.log.events.flatMap((e) => (e.kind === 'promise' ? [e.to] : [])));
+    const again = told.has(to.id);
+    this.emit(to.id, { e: 'promise', again });
+    if (again) { this.emit(g.id, { e: 'toast', text: `You promise ${to.name} all over again.` }); return true; }
+    if (told.size === 0) this.emit(g.id, { e: 'toast', text: `You promise ${to.name} the lot. One sole heir so far.` });
+    this.log.add({ t: this.time, kind: 'promise', to: to.id });
+    return true;
   }
 
   handleTattle(id: string, accused: string): void {
@@ -1054,6 +1081,11 @@ export class Match {
   private handleRead(id: string): void {
     if (this.phase !== 'results' || !this.isHuman(id)) return;
     this.readers.add(id);
+    this.checkReaders();
+  }
+
+  private checkReaders(): void {
+    if (this.phase !== 'results' || !this.readers.size || this.phaseEndsAt - this.time <= 1) return;
     if (!this.humans.every((h) => this.readers.has(h) || !this.chars.get(h)?.connected)) return;
     this.phaseEndsAt = Math.min(this.phaseEndsAt, this.time + 1);
     this.broadcastPhase();
@@ -1076,6 +1108,7 @@ export class Match {
     if (!c || c.isBot || this.over) return;
     if (c.connected === connected) return;
     c.connected = connected;
+    if (!connected) this.checkReaders(); // the last one still reading has left
     const live = this.phase === 'roles' || this.phase === 'visit' || this.phase === 'intermission';
     if (!connected) {
       if (c.role === 'cousin') {
@@ -1166,6 +1199,7 @@ export class Match {
     c.role = 'grandma';
     c.cousinIndex = -1;
     this.grandmaId = id;
+    this.log.nana = id;
     this.pause = null;
     for (const h of this.humans) this.cfg.send(h, this.matchMsgFor(h));
     this.broadcastPhase();
