@@ -288,7 +288,7 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
       '{n} told me they love me, and wanted nothing for it. I asked twice.',
       ...(sweet.length > 1 ? ['{n} came over {k} just to be kind to me. I shall not forget it, I have put it in the will.', 'Kind words from {n}, {k}. You cannot fake that sort of repetition.'] : ['One kind word from {n}, out of nowhere, like a bird hitting the window.']),
     ], guilty ? [
-      ...(after ? ['{n} went straight from there and {after}.', 'The compliment took two seconds. Then {n} {after}.'] : []),
+      ...(after ? ['Straight from there, {n} {after}.', 'The compliment took two seconds. Then {n} {after}.'] : []),
       '{n} also {did}. It did not come up.', 'In the same visit {n} {did}. {n} loves her very much.',
     ] : ['As far as I can establish, {n} meant it. I have checked twice.', '{n} is either sincere or the best of them.'], { k: times(sweet.length), after });
   }
