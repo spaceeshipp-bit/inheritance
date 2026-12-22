@@ -12,7 +12,7 @@
 import type { InputMsg } from '../../shared/protocol.js';
 import type { Role } from '../../shared/types.js';
 import type { ControlId } from '../../shared/controls.js';
-import { DEFAULT_KEYS, PAD, keyMap, labels, padMap, type Bindings } from './controls.js';
+import { DEFAULT_KEYS, PAD, PAGE_PAD, keyMap, labels, padMap, pageKeyMap, type Bindings } from './controls.js';
 import type { SettingsData } from './settings.js';
 import { clamp } from './util.js';
 
@@ -36,6 +36,7 @@ export function isTextEntry(t: EventTarget | null): boolean {
 export type Action =
   | 'quickWheel' | 'tattleWheel' | 'gestureWheel' | 'danceWheel' | 'chat' | 'bless' | 'tut' | 'parchment' | 'summon' | 'pin' | 'playDead'
   | 'lockNext' | 'lockPrev' | 'whisper' | 'talk' | 'help' | 'back' | 'takeover'
+  | 'pagePrev' | 'pageNext' | 'savePaper' | 'enough'
   | 'navUp' | 'navDown' | 'navLeft' | 'navRight' | 'select'
   /** What was held is gone without being let go (focus lost, controller unplugged): shut any open wheel, choosing nothing. */
   | 'dropped' | 'padLost';
@@ -45,6 +46,7 @@ const ACTIONS: Partial<Record<ControlId, Action>> = {
   compliment: 'quickWheel', quick: 'quickWheel', tattle: 'tattleWheel', gesture: 'gestureWheel', dance: 'danceWheel',
   chat: 'chat', help: 'help', takeover: 'takeover', bless: 'bless', tut: 'tut', parchment: 'parchment', summon: 'summon',
   pin: 'pin', playDead: 'playDead', lockNext: 'lockNext', lockPrev: 'lockPrev',
+  pagePrev: 'pagePrev', pageNext: 'pageNext', savePaper: 'savePaper', enough: 'enough',
 };
 /** These work whenever a match is on, the role card and the reading included. */
 const ANY_PHASE: ReadonlySet<ControlId> = new Set<ControlId>(['help', 'takeover']);
@@ -70,6 +72,8 @@ export class Input {
   lookFrozen = false;
   /** Grandma's full parchment is open: D-pad navigates it. */
   parchmentOpen = false;
+  /** The pages a match ends on are up: their own controls work. */
+  pagesOpen = false;
   yaw = 0;
   pitch = 0;
   /** Virtual cursor for radial wheels, pixels from the screen centre. */
@@ -81,6 +85,7 @@ export class Input {
 
   private bindings: Bindings = DEFAULT_KEYS;
   private maps: Record<Role, Map<string, ControlId>> = { cousin: keyMap(DEFAULT_KEYS, 'cousin'), grandma: keyMap(DEFAULT_KEYS, 'grandma') };
+  private pageKeys = pageKeyMap(DEFAULT_KEYS);
   private pads: Record<Role, Map<number, ControlId>> = { cousin: padMap('cousin'), grandma: padMap('grandma') };
   /** Keys and mouse buttons down now ('KeyW', 'Mouse0'). */
   private keys = new Set<string>();
@@ -162,6 +167,7 @@ export class Input {
     this.clear();
     this.bindings = s.keys;
     this.maps = { cousin: keyMap(s.keys, 'cousin'), grandma: keyMap(s.keys, 'grandma') };
+    this.pageKeys = pageKeyMap(s.keys);
   }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
@@ -223,9 +229,12 @@ export class Input {
     const id = this.maps[this.role].get(code);
     if (!this.active) {
       // Role card, reading, vote, results: the controls card still opens, and a cousin can still step in for Nana.
-      const act = id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
+      const act = this.offstage(id, this.pageKeys.get(code));
       if (act && !Input.blocked && !isTextEntry(e.target)) {
+        // (Ctrl + S and Alt + Left stay the browser's own.)
+        if (this.pagesOpen && (e.ctrlKey || e.metaKey || e.altKey)) return;
         e.preventDefault();
+        labels.set({ device: 'kbm' });
         if (!e.repeat) this.onAction(act, true);
       }
       return;
@@ -234,6 +243,12 @@ export class Input {
     if (id || PAGE_KEYS.has(code) || (e.ctrlKey && /^Key[A-Z]$/.test(code) && code !== 'KeyW')) e.preventDefault();
     if (e.repeat) return;
     this.press(code);
+  }
+
+  /** What a press does outside play: turn the pages at the end if they are up, else the few things that work in any phase. */
+  private offstage(id: ControlId | undefined, page: ControlId | undefined): Action | undefined {
+    if (this.pagesOpen && page) return ACTIONS[page];
+    return id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
   }
 
   /** A key or mouse button went down in play. */
@@ -337,7 +352,7 @@ export class Input {
     const id = this.pads[this.role].get(i);
     if (this.typing || Input.blocked) return;
     if (!this.active) {
-      const act = id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
+      const act = this.offstage(id, PAGE_PAD.get(i));
       if (act) { this.padDid.set(i, act); this.onAction(act, true); }
       return;
     }

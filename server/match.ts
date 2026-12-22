@@ -9,7 +9,7 @@
 // for the wrong player.
 import {
   COUSIN, COUSINS, CRIME_SCENE, DISCONNECT, FULL_VISITS, GRANDMA, HEARING_AID, HEIRLOOM, INTERMISSION_TIME, MISHEARD,
-  PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
+  PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SECRET, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
   SPECTACLES, STORM, TICK_HZ, VISITS, VOICE, VOTE_TIME, WILL, WISH, INPUT, PROTOCOL_VERSION, DINNER, ASH, PLAY_DEAD, COFFIN, TANNOY,
 } from '../shared/constants.js';
 import { key } from '../shared/controls.js';
@@ -28,6 +28,9 @@ import { EMOTE, EMOTES, type EmoteId } from '../shared/emotes.js';
 import { PRACTICE, type PracticeRole } from '../shared/practice.js';
 import { EventLog } from './log.js';
 import { ReplayRecorder, type FullFrame } from './replay.js';
+import { writeDiary } from '../shared/story/diary.js';
+import type { StoryInput } from '../shared/story/facts.js';
+import { writeFrontPage } from '../shared/story/paper.js';
 import { replaysSeconds } from '../shared/replay.js';
 import { hasLOS, levelOf, waypoints } from './nav.js';
 import {
@@ -344,6 +347,8 @@ export class Match {
   readonly prefCards: string[];
   /** Seeds what Grandma mishears; never sent to anyone (so lines cannot be decoded). */
   readonly secret: number;
+  /** Seeds the wording of the diary and the newspaper (its own dice: writing them never touches the match's). */
+  private readonly storySeed: number;
   /** Points moved against the budget in each visit (free Tuts excluded). */
   readonly visitUsed: number[] = [];
   will: WillState;
@@ -370,6 +375,8 @@ export class Match {
   reading: ReadingResult | null = null;
   results: FinalResult | null = null;
   readonly votes = new Map<string, string>();
+  /** Players who have seen enough of the results. */
+  private readers = new Set<string>();
   readonly pinned = new Set<string>();
 
   private cfg: MatchConfig;
@@ -419,9 +426,11 @@ export class Match {
     if (this.options.map === 'random') this.options.map = MAP_IDS[Math.floor(makeRng(seed ^ 0x2545f491)() * MAP_IDS.length)];
     this.mapDef = mapById(this.options.map);
     this.secret = Math.floor(makeRng(seed ^ 0x5bd1e995)() * 2 ** 31);
+    this.storySeed = Math.floor(makeRng(seed ^ 0x1b873593)() * 2 ** 31);
     this.grandmaId = cfg.grandmaId;
     this.humans = cfg.players.filter((p) => !p.isBot).map((p) => p.id);
     this.log = new EventLog((id) => this.nameOf(id));
+    this.log.nana = this.grandmaId;
 
     let cousinIndex = 0;
     for (const p of cfg.players) {
@@ -692,6 +701,7 @@ export class Match {
         case 'tattle': this.handleTattle(id, msg.accused); break;
         case 'emote': this.handleEmote(id, msg.id); break;
         case 'vote': this.handleVote(id, msg.target); break;
+        case 'read': this.handleRead(id); break;
         default: break;
       }
     } catch (err) {
@@ -1001,6 +1011,7 @@ export class Match {
     const target = this.aimedAt(c, !!def.away);
     const at = target?.id ?? null;
     const g = this.grandma;
+    if (def.id === 'our-secret' && c === g && target && this.phase === 'visit' && !this.pause && this.confide(c, target)) return;
     if (target && target !== g) this.emit(target.id, { e: 'gesture', by: c.id, emote: def.id, at });
     if (c.role === 'grandma' || !g) return;
     if (this.phase !== 'visit' || this.pause) return;
@@ -1012,6 +1023,31 @@ export class Match {
     } else if (def.tone === 'sweet' && atNana && per.identifiable && per.dist <= EMOTE.sweetRange) {
       this.log.add({ t: this.time, kind: 'compliment', by: c.id, line: def.name });
     }
+  }
+
+  /**
+   * Our Little Secret: Nana tells the cousin in front of her that it is all
+   * going to them. They get the words, privately; she gets the running total;
+   * everybody else gets only what they could see, a finger to her lips. True if
+   * they were close enough to hear it. She has to be able to tell who it is, and
+   * is never told a name she could not have put to the shape in front of her.
+   */
+  private confide(g: Char, to: Char): boolean {
+    if (dist(g.body.pos, to.body.pos) > SECRET.range) {
+      this.emit(g.id, { e: 'toast', text: 'Closer, dear. Nobody can hear a whisper from there.' });
+      return false;
+    }
+    if (!this.canSeeNow(to.body.pos)) {
+      this.emit(g.id, { e: 'toast', text: 'Who is that? You cannot leave everything to a smudge.' });
+      return false;
+    }
+    const told = new Set(this.log.events.flatMap((e) => (e.kind === 'promise' ? [e.to] : [])));
+    const again = told.has(to.id);
+    this.emit(to.id, { e: 'promise', again });
+    if (again) { this.emit(g.id, { e: 'toast', text: `You promise ${to.name} all over again.` }); return true; }
+    if (told.size === 0) this.emit(g.id, { e: 'toast', text: `You promise ${to.name} the lot. One sole heir so far.` });
+    this.log.add({ t: this.time, kind: 'promise', to: to.id });
+    return true;
   }
 
   handleTattle(id: string, accused: string): void {
@@ -1042,6 +1078,20 @@ export class Match {
     this.votes.set(id, target);
   }
 
+  /** Someone has seen enough of the results. When every player still connected has, it is back to the lobby in a moment. */
+  private handleRead(id: string): void {
+    if (this.phase !== 'results' || !this.isHuman(id)) return;
+    this.readers.add(id);
+    this.checkReaders();
+  }
+
+  private checkReaders(): void {
+    if (this.phase !== 'results' || !this.readers.size || this.phaseEndsAt - this.time <= 1) return;
+    if (!this.humans.every((h) => this.readers.has(h) || !this.chars.get(h)?.connected)) return;
+    this.phaseEndsAt = Math.min(this.phaseEndsAt, this.time + 1);
+    this.broadcastPhase();
+  }
+
   /**
    * A new connection for this player (a reloaded page, or a second tab that
    * replaced the first): its inputs count afresh from its first one.
@@ -1059,6 +1109,7 @@ export class Match {
     if (!c || c.isBot || this.over) return;
     if (c.connected === connected) return;
     c.connected = connected;
+    if (!connected) this.checkReaders(); // the last one still reading has left
     const live = this.phase === 'roles' || this.phase === 'visit' || this.phase === 'intermission';
     if (!connected) {
       if (c.role === 'cousin') {
@@ -1067,6 +1118,7 @@ export class Match {
         c.state = 'sleeping';
         c.ragdollT = 0;
         this.dozedAt.set(c.id, this.time);
+        if (live) this.log.add({ t: this.time, kind: 'doze', by: c.id, up: false });
         this.emitAll({ e: 'toast', text: `${c.name} dozed off.` });
         this.checkFewCousins();
       } else if (live && !this.pause) {
@@ -1087,6 +1139,7 @@ export class Match {
       this.dozedAt.delete(c.id);
       this.restartInputs(id);
       if (c.state === 'sleeping') { c.state = 'normal'; c.ragdollT = 0; }
+      if (c.role === 'cousin' && live) this.log.add({ t: this.time, kind: 'doze', by: c.id, up: true });
       if (c.role === 'grandma' && this.pause) {
         this.pause = null;
         this.emitAll({ e: 'toast', text: 'Nana is back on her feet. Everyone looks delighted; some of them mean it.' });
@@ -1132,6 +1185,7 @@ export class Match {
     }
     this.will.shares = shares;
     for (const cid of rest) if (gain[cid] > 0) this.log.add({ t: this.time, kind: 'will', target: cid, moved: gain[cid], via: 'takeover' });
+    this.log.add({ t: this.time, kind: 'takeover', by: id });
     this.cousinIds = rest;
     this.dropHeld(c, false);
     if (c.itemId) {
@@ -1146,6 +1200,7 @@ export class Match {
     c.role = 'grandma';
     c.cousinIndex = -1;
     this.grandmaId = id;
+    this.log.nana = id;
     this.pause = null;
     for (const h of this.humans) this.cfg.send(h, this.matchMsgFor(h));
     this.broadcastPhase();
@@ -1483,6 +1538,7 @@ export class Match {
     best.resting = false;
     best.spot = null;
     best.lastBy = c.id;
+    best.catBy = undefined; // in somebody's hands now: no longer the cat's doing
     best.thrownBy = null;
     c.holding = best.id;
     c.sticky = false;
@@ -1935,6 +1991,10 @@ export class Match {
       }
     }
     if (this.phase === 'visit') this.replay.said({ t: r2(this.time), from: c.id, said: text, heard: nanaHeard });
+    // A quick line she got wrong: it goes in her diary as she heard it.
+    if (this.phase === 'visit' && !this.pause && quick && line >= 0 && c.role === 'cousin' && nanaHeard !== null && nanaHeard !== text && nanaHeard !== '…') {
+      this.log.add({ t: this.time, kind: 'heard', by: c.id, line, said: text, heard: nanaHeard, seen: this.canSeeNow(c.body.pos) });
+    }
     this.emitAll((to) => {
       if (to === c.id) return plain;
       if (to === this.grandmaId) {
@@ -1979,6 +2039,8 @@ export class Match {
       }
       if (p.kind === 'heirloom' && !p.broken && impact > HEIRLOOM.breakSpeed) this.breakHeirloom(p);
       if (p.resting) {
+        // It survived the cat: whatever breaks it later is not her doing.
+        if (p.kind === 'heirloom' && !p.broken) p.catBy = undefined;
         // Mittens lands (on her feet), says so, and bolts for somewhere else.
         if (p.kind === 'cat' && p.cat && p.thrownBy) {
           this.yowl(p.pos);
@@ -2622,6 +2684,13 @@ export class Match {
       shares, order: readingOrder(this.will), moments: [...this.log.moments], sabotage,
       grandmaScore: grandmaScore(shares, sabotage), votes, votedWorst, metrics: this.log.metrics(),
     };
+    // The day as Nana wrote it up, and as the paper did: everything in them is secret until this moment.
+    const story: StoryInput = {
+      seed: this.storySeed, map: this.mapDef.id, events: this.log.events, moments: this.log.moments, cousins: this.cousinIds, grandma: this.grandmaId,
+      name: (id) => this.nameOf(id), shares, sabotage, votes, votedWorst, grandmaScore: this.results.grandmaScore, told: this.reading?.reasons,
+    };
+    this.results.diary = writeDiary(story);
+    this.results.paper = writeFrontPage(story);
     this.setPhase('results', this.durations.results);
     for (const id of this.humans) this.cfg.send(id, { t: 'results', result: this.results });
   }

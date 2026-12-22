@@ -182,6 +182,13 @@ export function emotePose(id: EmoteId, t: number, J: Joints, b: BodyPose): void 
       else arms(1.8, -0.6, 0.25, 0.08);
       J.head.tz = 0.12;
       break;
+    case 'our-secret':
+      // Finger to the lips, leaning in; a look over each shoulder first.
+      arms(2.12, 0.8, 0.25, 0.08); // (the other hand has the cane)
+      b.leanX = t < 0.8 ? -0.05 : -0.3;
+      J.head.tz = t < 0.8 ? 0.22 * w(0.9, t) : 0.1;
+      J.head.tx = t < 0.8 ? 0 : -0.12;
+      break;
     case 'fake-faint':
       if (t < 1.2) {
         arms(2.9, 0.25, 0.3, 0.1);

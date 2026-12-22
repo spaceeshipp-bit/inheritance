@@ -10,6 +10,7 @@
 // (a cousin stands in the kitchen behind the wall you face), &holding=1 (start
 // holding another cousin's item), &smash=1 (an heirloom breaks in front of you
 // at 2.5 s), &tie=1 (the reading and results end in a tie for the top share).
+// &house=manor|carehome|parlour|cruise and &story=N (the results: which paper, and its wording).
 // Bots are named like the real server's ("Bertie (bot)").
 import {
   COUSINS, PREFERENCE_CARDS, PROTOCOL_VERSION, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SNAPSHOT_HZ,
@@ -21,6 +22,7 @@ import type { CousinInfo, MatchOptions, Phase, PlayerInfo } from '../../../share
 import { readingOrder } from '../../../shared/will.js';
 import type { LinkFactory } from '../net.js';
 import { MockSim } from './mockSim.js';
+import { givenEvening, mockStory } from './mockStory.js';
 
 export interface MockOptions { role: 'grandma' | 'cousin'; phase: string; params: URLSearchParams }
 
@@ -110,6 +112,8 @@ class MockServer {
     else { this.grandmaId = bots[bots.length - 1].id; cousinPlayers = [this.players[0], ...bots.slice(0, -1)]; }
     this.names = Object.fromEntries(this.players.map((x) => [x.id, x.id === this.grandmaId && this.o.role === 'cousin' ? 'Nana Agatha (bot)' : x.name]));
     this.cousins = cousinPlayers.map((x, i) => ({ id: x.id, name: x.name, color: COUSINS[i].color, item: COUSINS[i].key, itemName: COUSINS[i].item }));
+    const given = givenEvening();
+    if (given) { this.names = given.names; this.cousins = given.cousins; this.grandmaId = given.grandmaId; }
     this.send({
       t: 'match', role: this.o.role, grandmaId: this.grandmaId, cousins: this.cousins, names: this.names, visits: this.visits,
       options: this.options, ...(this.o.role === 'grandma' ? { prefCards: [PREFERENCE_CARDS[0], PREFERENCE_CARDS[5]] } : {}),
@@ -185,13 +189,13 @@ class MockServer {
     const votes: Record<string, number> = {};
     ids.forEach((id, i) => { votes[id] = i === 3 ? (tie ? 2 : 3) : i === 1 ? 2 : 0; });
     const order = readingOrder(sim.will);
-    this.send({
-      t: 'results',
-      result: {
-        shares, order, moments: [], sabotage, grandmaScore: grandmaScore(shares, sabotage), votes, votedWorst: tie ? null : ids[3],
-        metrics: { plants: 2, plantsAccusedOwner: 1, framingAccuracy: 0.5, shoves: 7, breaks: 3 },
-      },
-    });
+    const base = {
+      shares, order, moments: [], sabotage, grandmaScore: grandmaScore(shares, sabotage), votes, votedWorst: tie ? null : ids[3],
+      metrics: { plants: 2, plantsAccusedOwner: 1, framingAccuracy: 0.5, shoves: 7, breaks: 3 },
+    };
+    const p = this.o.params;
+    const story = mockStory({ cousins: this.cousins, names: this.names, grandma: this.grandmaId, house: p.get('house'), seed: Number(p.get('story') ?? 1) || 1 }, base);
+    this.send({ t: 'results', result: givenEvening()?.result ?? { ...base, ...story } });
     this.setPhase('results', dur);
   }
 

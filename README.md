@@ -112,6 +112,10 @@ button by its place on the pad.
 | Talk | Voice (open mic; push-to-talk in settings, default B), Left Alt whisper, Q quick-chat wheel, T tattle wheel, Enter typed chat | Voice, V quick-chat wheel, Enter typed chat |
 | Gestures and dances | Z gesture wheel, X dance wheel (hold, pick, release; or the number keys) | Z gesture wheel, X dance wheel |
 
+On the pages a match ends on, for everyone: the left and right arrows turn them (the bumpers on a pad), S saves the
+front page (left face button), E says you have seen enough (bottom face button). These have a list of their own in the
+settings: they are only live on those pages, so they can share a key with walking or shoving.
+
 If Grandma's connection drops, cousins see a prompt: press **J** (the left menu button on a pad) to take over as Grandma.
 
 ## Testing
@@ -148,7 +152,9 @@ the urn and whoever treads in him leaves a trail of grey footprints, so shove a 
 stealing and planting, shoves and ragdolls, wishes, tattling, quick chat, gestures and dances (sweet ones
 flatter, rude ones are noted if she catches you), Family Dinner round each map's table, the reading of
 the will with What Nana Saw (replays of her view beside the truth) and her reasons in the margin, a
-curtain call, the family vote, moments, bots for either role, proximity voice with Grandma's hearing,
+curtain call, the family vote, Nana's Diary (what she believed of each cousin, with the truth pencilled in)
+and the front page of the local paper (this match, as reported: save it as a picture), promises Nana makes
+to one cousin at a time (Our Little Secret, on her gesture wheel), moments, bots for either role (who use the coffins, the rail, the ashes, the cat and the tannoy), proximity voice with Grandma's hearing,
 rejoining, Grandma's lie-down and take-over, settings.
 
 Not yet: changing a controller's buttons, Steam features (see docs/STEAM.md), public quick-play,

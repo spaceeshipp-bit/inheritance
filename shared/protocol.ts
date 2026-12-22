@@ -74,6 +74,8 @@ export type ClientMsg =
   | { t: 'vote'; target: string }
   /** One click on the results screen's playtest survey (about the match just played). */
   | { t: 'survey'; q: SurveyQuestion; a: SurveyAnswer }
+  /** Seen enough of the results: once every player still here has, the room goes back to its lobby. */
+  | { t: 'read' }
   /** WebRTC signalling, relayed by the server to `to` within the same room. */
   | { t: 'rtc'; to: string; data: RtcSignal }
   | { t: 'ping'; ts: number };
@@ -159,6 +161,8 @@ export type GameEvent =
    * clearly saw a cousin make (`at` is whoever it was aimed at, or null).
    */
   | { e: 'gesture'; by: string; emote: EmoteId; at: string | null }
+  /** Only to the cousin she whispers it to: Nana says it is all going to them (`again`: she has told them before). */
+  | { e: 'promise'; again: boolean }
   /** Practice rounds: the checklist steps done so far (shared/practice.ts), and whether that is all of them. */
   | { e: 'practice'; done: string[]; all: boolean }
   | { e: 'toast'; text: string };

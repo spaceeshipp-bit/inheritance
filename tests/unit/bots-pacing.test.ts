@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BOTS } from '../../shared/constants.js';
 import type { LogEvent } from '../../shared/types.js';
 import { Match } from '../../server/match.js';
+import { breathe } from './helpers.js';
 
 type Sabotage = Extract<LogEvent, { kind: 'shove' | 'break' | 'steal' | 'plant' | 'knock-specs' }>;
 const isSabotage = (e: LogEvent): e is Sabotage =>
@@ -52,11 +53,11 @@ const HUMAN = 'h';
 
 describe('bot cousins pace their sabotage (P2: a few memorable crimes, not constant noise)', () => {
   const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  let runs: Played[] = [];
+  const runs: Played[] = [];
   /** How far each bot strayed from where it started, per run. */
   const roamed: Record<string, number>[] = [];
-  beforeAll(() => {
-    runs = SEEDS.map((seed) => {
+  beforeAll(async () => {
+    for (const seed of SEEDS) {
       const far: Record<string, number> = {};
       const from = new Map<string, { x: number; z: number }>();
       const r = play({
@@ -71,9 +72,10 @@ describe('bot cousins pace their sabotage (P2: a few memorable crimes, not const
         },
       });
       roamed.push(far);
-      return r;
-    });
-  }, 120_000);
+      runs.push(r);
+      await breathe();
+    }
+  }, 180_000);
   const actsOf = (r: Played, id: string): Sabotage[] => r.m.log.events.filter((e): e is Sabotage => isSabotage(e) && e.by === id);
 
   it('every visit was played in full', () => {

@@ -16,14 +16,14 @@ import type { Role } from '../../shared/types.js';
 export const PAD = { south: 0, east: 1, west: 2, north: 3, lb: 4, rb: 5, lt: 6, rt: 7, menuL: 8, menuR: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const;
 export type PadId = keyof typeof PAD;
 /** Sticks are drawn like buttons but are not in the button table. */
-export type PadGlyph = PadId | 'ls' | 'rs' | 'leftright';
+export type PadGlyph = PadId | 'ls' | 'rs' | 'leftright' | 'bumpers';
 
 export interface ControlDef {
   id: ControlId;
   /** What it does, in a list of controls. */
   name: string;
-  /** Who has it: everyone, or one role. */
-  scope: 'both' | Role;
+  /** Who has it: everyone, one role, or whoever is reading the pages a match ends on (hud/evening.ts). */
+  scope: 'both' | Role | 'pages';
   /** The key it starts on. */
   key: string;
   /** Keys that work too, as long as nothing is bound to them. */
@@ -68,6 +68,10 @@ export const CONTROLS: Record<ControlId, ControlDef> = Object.fromEntries((([
   { id: 'quick', name: 'Quick chat (hold)', scope: 'grandma', key: 'KeyV', pad: 'r3' },
   { id: 'lockNext', name: 'Lock the next name', scope: 'grandma', key: 'WheelDown', pad: 'right', tap: true },
   { id: 'lockPrev', name: 'Lock the last name', scope: 'grandma', key: 'WheelUp', pad: 'left', tap: true },
+  { id: 'pagePrev', name: 'Turn back a page', scope: 'pages', key: 'ArrowLeft', pad: 'lb', tap: true },
+  { id: 'pageNext', name: 'Turn the page', scope: 'pages', key: 'ArrowRight', pad: 'rb', tap: true },
+  { id: 'savePaper', name: 'Save the front page', scope: 'pages', key: 'KeyS', pad: 'west', tap: true },
+  { id: 'enough', name: 'Seen enough', scope: 'pages', key: 'KeyE', pad: 'south', tap: true },
 ] as ControlDef[]).map((c) => [c.id, c]))) as Record<ControlId, ControlDef>;
 
 /** Every control's key ('' = not set). */
@@ -75,9 +79,13 @@ export type Bindings = Record<ControlId, string>;
 
 export const DEFAULT_KEYS: Bindings = Object.fromEntries(CONTROL_IDS.map((id) => [id, CONTROLS[id].key])) as Bindings;
 
+/** These work whatever is on the screen, the pages at the end included. */
+const EVERYWHERE: ReadonlySet<ControlId> = new Set<ControlId>(['talk', 'help', 'takeover']);
+
 /** Can one player have both controls at once (so they cannot share a key)? */
 function together(a: ControlId, b: ControlId): boolean {
   const x = CONTROLS[a].scope, y = CONTROLS[b].scope;
+  if (x === 'pages' || y === 'pages') return x === y || EVERYWHERE.has(x === 'pages' ? b : a);
   return x === 'both' || y === 'both' || x === y;
 }
 
@@ -86,6 +94,7 @@ const WHEEL = /^Wheel(Up|Down)$/;
 
 /** Why `code` cannot be the key for `id`, to tell the player; null when it can. */
 export function refuseKey(id: ControlId, code: string): string | null {
+  if (CONTROLS[id].scope === 'pages' && (MOUSE.test(code) || WHEEL.test(code))) return 'The mouse clicks the buttons on those pages: choose a key.';
   if (MOUSE.test(code)) {
     // These two work on every screen, where a click has to stay a click.
     if ((id === 'talk' || id === 'help') && (code === 'Mouse0' || code === 'Mouse2')) return 'That button is needed for the menus.';
@@ -155,6 +164,16 @@ export function sanitizeKeys(raw: unknown, dflt: Bindings = DEFAULT_KEYS, talk?:
 export function controlsFor(role: Role): ControlDef[] {
   return CONTROL_IDS.map((id) => CONTROLS[id]).filter((c) => c.scope === 'both' || c.scope === role);
 }
+
+/** The controls of the pages a match ends on. */
+export const PAGE_CONTROLS: readonly ControlDef[] = CONTROL_IDS.map((id) => CONTROLS[id]).filter((c) => c.scope === 'pages');
+
+/** Which control each key works on those pages. */
+export function pageKeyMap(keys: Bindings): Map<string, ControlId> {
+  return new Map(PAGE_CONTROLS.filter((c) => keys[c.id]).map((c) => [keys[c.id], c.id]));
+}
+/** ...and each controller button. */
+export const PAGE_PAD: ReadonlyMap<number, ControlId> = new Map(PAGE_CONTROLS.map((c) => [PAD[c.pad as PadId], c.id]));
 
 /** Which controls each key works for a role: the bound ones, and the standing alternatives nobody has taken. */
 export function keyMap(keys: Bindings, role: Role): Map<string, ControlId> {
@@ -262,6 +281,11 @@ export class Labels {
       if (pad) return [{ pad: 'leftright' }];
       const { lockNext: a, lockPrev: b } = this.keys;
       if (WHEEL.test(a) && WHEEL.test(b)) return [{ key: 'Scroll' }];
+      return [a, b].filter((k) => k || (!a && !b)).map((k) => ({ key: this.keyName(k) })).slice(0, a || b ? 2 : 1);
+    }
+    if (id === 'turn') {
+      if (pad) return [{ pad: 'bumpers' }];
+      const { pagePrev: a, pageNext: b } = this.keys;
       return [a, b].filter((k) => k || (!a && !b)).map((k) => ({ key: this.keyName(k) })).slice(0, a || b ? 2 : 1);
     }
     const p = pad ? padFor(id, this.role) : null;

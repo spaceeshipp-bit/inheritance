@@ -68,6 +68,7 @@ export class Game {
     d.input.onAction = (a, down) => this.onAction(a, down);
     d.hud.onVote = (id) => { d.state.myVote = id; d.send({ t: 'vote', target: id }); d.sfx.play('pop'); };
     d.hud.onSurvey = (q, a) => { d.send({ t: 'survey', q, a }); d.sfx.play('pop'); };
+    d.hud.onRead = () => { d.send({ t: 'read' }); d.sfx.play('pop'); };
     d.hud.onParchmentSet = (target, value) => d.send({ t: 'grandma', a: 'set', target, value });
     d.hud.chat.onSend = (text) => d.send({ t: 'chat', text });
     d.hud.chat.onClose = () => { d.input.typing = false; };
@@ -109,6 +110,7 @@ export class Game {
     this.d.hud.endMatch();
     this.d.renderer.setMatch(null);
     this.d.input.active = false;
+    this.d.input.pagesOpen = false;
     this.d.input.releaseLock();
     show(this.takeover, false);
   }
@@ -118,6 +120,7 @@ export class Game {
     input.clear();
     if (hud.wheel.isOpen) { hud.wheel.close(); input.lookFrozen = false; }
     if (p.phase !== 'visit' && this.parchmentOpen) this.toggleParchment();
+    input.pagesOpen = p.phase === 'results';
     input.active = p.phase === 'visit' || p.phase === 'intermission';
     // A new visit puts everyone in a new place, facing a new way (Dinner is round the table).
     if (p.phase === 'visit') { this.needYaw = true; this.needYawFrom = p.time; }
@@ -171,6 +174,10 @@ export class Game {
     switch (a) {
       case 'help': if (down && s.inMatch) hud.toggleHelp(); return;
       case 'takeover': if (down && this.takeover.style.display !== 'none') send({ t: 'takeover' }); return;
+      case 'pagePrev':
+      case 'pageNext':
+      case 'savePaper':
+      case 'enough': if (down) hud.evening(a); return;
       case 'whisper': voice.setWhisper(down); return;
       case 'talk': voice.setTalkKey(down); return;
       case 'chat':

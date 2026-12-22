@@ -83,4 +83,5 @@ export const MOMENT_TITLES: Record<MomentKind, string> = {
   buried: 'Early Burial',
   tumble: 'Mind the Stairs',
   tannoy: 'An Announcement',
+  promise: 'Our Little Secret',
 };

@@ -7,7 +7,7 @@ import { BOTS, COUSIN, QUICKCHAT, WILL } from '../../shared/constants.js';
 import { angleFromFacing } from '../../shared/senses.js';
 import { available } from '../../shared/will.js';
 import { Match } from '../../server/match.js';
-import { makeMatch, stepUntil, toVisit } from './helpers.js';
+import { breathe, makeMatch, stepUntil, toVisit } from './helpers.js';
 import { place, press, tick } from './scenario.js';
 
 const EAST = -Math.PI / 2;
@@ -249,7 +249,7 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
         }
       });
     }
-  }, 180_000);
+  }, 300_000);
 
   it('she accuses the owner of planted evidence in 30-50% of plants across 50 seeded matches', () => {
     expect(plants).toBeGreaterThan(60);

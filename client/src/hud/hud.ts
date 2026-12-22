@@ -30,7 +30,8 @@ import { cleanText, nameOf } from './ident.js';
 import { rejectText } from './rejects.js';
 import { FullParchment } from './parchment.js';
 import { Intermission, RoleReveal, VoteScreen } from './phases.js';
-import { ReadingScreen, ResultsScreen } from './reading.js';
+import { EveningScreen } from './evening.js';
+import { ReadingScreen } from './reading.js';
 import type { ReplayView } from '../render/scene.js';
 import type { SurveyAnswer, SurveyQuestion } from '../../../shared/protocol.js';
 import { SettingsPanel } from './settings.js';
@@ -90,6 +91,7 @@ export class Hud {
   private store: Settings | null = null;
   onVote: (id: string) => void = () => {};
   onSurvey: (q: SurveyQuestion, a: SurveyAnswer) => void = () => {};
+  onRead: () => void = () => {};
   onParchmentSet: (target: string, value: number) => void = () => {};
 
   constructor(private hudRoot: HTMLElement, labels: HTMLElement, private overlayRoot: HTMLElement, private s: GameState) {
@@ -163,7 +165,7 @@ export class Hud {
     this.coach = new Coach(m.role);
     (this.cousinHud ?? this.grandmaHud)?.leftCol.appendChild(this.coach.root);
     this.help.innerHTML = '';
-    this.help.append(saying('div', 'pref-title', `Controls (${key('help')} to close)`), controlsList(m.role),
+    this.help.append(saying('div', 'pref-title', `Controls (${key('help')} to close)`), controlsList(m.role, true),
       el('div', 'help-keys muted', 'Esc: settings (press it twice while the mouse is captured). Change the keys there.'));
     this.prevShoveCd = 0;
     this.prevParchment = false;
@@ -193,6 +195,9 @@ export class Hud {
   /** Hide every in-match element (title/lobby screens). */
   setVisible(on: boolean): void { show(this.hudRoot, on); show(this.overlayRoot, on); }
 
+  /** A key or button on the pages a match ends on. */
+  evening(a: 'pagePrev' | 'pageNext' | 'savePaper' | 'enough'): void { if (this.overlay instanceof EveningScreen) this.overlay.act(a); }
+
   toggleHelp(): void { show(this.help, this.help.style.display === 'none'); }
 
   openWheel(kind: WheelKind): void {
@@ -200,7 +205,7 @@ export class Hud {
     if (kind === 'gesture' || kind === 'dance') {
       const list = emotesFor(s.role === 'grandma' ? 'grandma' : 'cousin', kind);
       const note = (t: string) => (s.role === 'grandma' ? undefined : t === 'sweet' ? 'flattery' : t === 'rude' ? 'rude' : undefined);
-      this.wheel.open(kind, kind === 'gesture' ? 'Gesture...' : 'Dance...', list.map((d) => ({ label: d.name, note: note(d.tone) })));
+      this.wheel.open(kind, kind === 'gesture' ? 'Gesture...' : 'Dance...', list.map((d) => ({ label: d.name, note: d.id === 'our-secret' ? 'promise it all' : note(d.tone) })));
       return;
     }
     if (kind === 'quick') {
@@ -280,6 +285,9 @@ export class Hud {
       case 'practice':
         this.practice?.update(ev.done, ev.all);
         if (ev.all && s.match?.options.practice) markPractised(s.match.options.practice);
+        break;
+      case 'promise':
+        t.push(ev.again ? 'Nana whispers: “Still you, dear. Still not a word.”' : 'Nana whispers: “It is all going to you, dear. Not a word to the others.”', 'good', 6);
         break;
       case 'gesture': {
         // Aimed at you, or (Grandma) something she clearly saw a cousin do.
@@ -428,7 +436,7 @@ export class Hud {
       case 'intermission': this.wantOverlay(`int-${s.visit}`, () => new Intermission(s)); break;
       case 'reading': if (reading) this.wantOverlay('reading', () => new ReadingScreen(s, reading)); break;
       case 'vote': this.wantOverlay('vote', () => new VoteScreen(s, (id) => this.onVote(id))); break;
-      case 'results': if (results) this.wantOverlay('results', () => new ResultsScreen(s, results, (q, a) => this.onSurvey(q, a))); break;
+      case 'results': if (results) this.wantOverlay('results', () => new EveningScreen(s, results, (q, a) => this.onSurvey(q, a), () => this.onRead())); break;
       default: this.setOverlay(null, ''); break;
     }
   }

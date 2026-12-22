@@ -22,6 +22,7 @@ shared/        Rules and data used by BOTH sides. Pure, no DOM, no Node APIs.
   will.ts        The live will: Bless/Tut, parchment sets, budget, rolling cap.
   scoring.ts     Grandma's score.
   controls.ts    What the player can do, by name; how a sentence names a control (never a key).
+  story/         The pages a match ends on, written from the secret log and a seed: facts, diary, paper, copy, ads.
   map.ts         Grey-box geometry (boxes, the stair ramp, spawn points) + groundHeight().
 server/        Node game server (authority).
   index.ts       HTTP (serves dist/client in production) + WebSocket at /ws, PORT env (default 3000).
@@ -30,6 +31,7 @@ server/        Node game server (authority).
   turn.ts        The voice relay: configuration, short-lived credentials, relay-only signalling.
   physics.ts     Characters and props vs. the map: walking, stairs, gravity, knockback, ragdoll, throws.
   bots.ts        Bot cousins and a bot Grandma.
+  housetricks.ts What a house offers a bot with a plan: coffins, the rail, ashes, the cat, the tannoy.
   log.ts         The secret event log, moments, sabotage tally, metrics.
 client/        Browser client (Vite root).
   index.html
@@ -40,6 +42,7 @@ client/        Browser client (Vite root).
   src/input.ts   Keyboard/mouse (pointer lock) + Gamepad API → controls → InputMsg at TICK_HZ, plus actions.
   src/render/    Three.js scene: map, characters (procedural, floppy when ragdolled), props, cameras.
   src/hud/       DOM overlays: lobby, mini-will, parchment, Nana Senses, wish, quick-chat wheel, bubbles, toasts, reading/vote/results.
+                 evening.ts: the results' three pages. paper/: the front page set in type (layout), printed (paint) and illustrated (woodcuts).
   src/audio/     Synthesised SFX via WebAudio (no asset files): crash, quill, whistle, footsteps, cane, ding.
   src/voice/     WebRTC mesh + proximity audio graph with Grandma's filter (see "Voice").
 tests/unit/    Vitest: rules, physics, a whole bot-only match fast-forwarded.

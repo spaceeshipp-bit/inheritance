@@ -158,6 +158,7 @@ export const CRUISE: MapDef = {
   ],
   // Over the side by the Lifeboat 4 gate, down to below the sea: the fall is seen, then the splash.
   drops: [{ min: { x: 287, y: -6, z: -16 }, max: { x: 298, y: 8, z: -HW } }],
+  railGaps: [{ minX: GAP.x0, maxX: GAP.x1, minZ: -HW - 1, maxZ: -HW }],
   voidFloor: -8,
   lostToast: 'Man overboard! {name} is fished out of the sea, damp and disinherited-looking.',
   boxes: BOXES,

@@ -107,7 +107,7 @@ export interface WishInfo {
 }
 
 /** A tagged moment (for the Reading of the Will highlight list and achievements). */
-export type MomentKind = 'love-you-nana' | 'framed' | 'caught-red-handed' | 'big-cut' | 'favourite-broken' | 'behind-her-back' | 'cheek' | 'overboard' | 'thunder' | 'grandpa' | 'graveside' | 'mourner' | 'catapult' | 'buried' | 'tumble' | 'tannoy';
+export type MomentKind = 'love-you-nana' | 'framed' | 'caught-red-handed' | 'big-cut' | 'favourite-broken' | 'behind-her-back' | 'cheek' | 'overboard' | 'thunder' | 'grandpa' | 'graveside' | 'mourner' | 'catapult' | 'buried' | 'tumble' | 'tannoy' | 'promise';
 export interface Moment {
   kind: MomentKind;
   t: number;
@@ -160,6 +160,14 @@ export type LogEvent =
   | { t: number; kind: 'dead'; up: boolean }
   /** Trod in Grandpa's ashes (`pushedBy`: shoved into them); `seen`: Grandma could tell who. */
   | { t: number; kind: 'ash'; by: string; pushedBy: string | null; seen: boolean }
+  /** A quick-chat line that reached her muffled: what was `said`, and what she made of it. `seen`: she could tell who said it. */
+  | { t: number; kind: 'heard'; by: string; line: number; said: string; heard: string; seen: boolean }
+  /** Nana took a cousin aside and told them it was all going to them (Our Little Secret). */
+  | { t: number; kind: 'promise'; to: string }
+  /** A cousin's player dropped out and the cousin fell asleep where they stood (`up`: and woke again). */
+  | { t: number; kind: 'doze'; by: string; up: boolean }
+  /** Nana did not get up from her lie-down, and this cousin became Nana. */
+  | { t: number; kind: 'takeover'; by: string }
   | { t: number; kind: 'knock-specs'; by: string; seen?: boolean; sharp?: boolean };
 
 export interface MatchOptions {
@@ -280,6 +288,9 @@ export interface FinalResult extends ReadingResult {
   /** "Who was actually worst" vote: votes per cousin id, and the winner. */
   votes: Record<string, number>;
   votedWorst: string | null;
+  /** Nana's Diary, and the front page of the local paper (the same for everyone in the room). */
+  diary?: DiaryPage;
+  paper?: FrontPage;
   /** Playtest metrics for this match. */
   metrics: {
     plants: number;
@@ -289,5 +300,60 @@ export interface FinalResult extends ReadingResult {
     breaks: number;
   };
 }
+
+/**
+ * Nana's Diary, shown once the votes are in: a page in her own words about
+ * what she believed of each cousin, from what she actually saw and heard, with
+ * the truth pencilled in beside it by the solicitor.
+ */
+export interface DiaryPage {
+  /** "Tuesday. Harrowgate. Drizzle." */
+  heading: string;
+  opening: string;
+  entries: DiaryEntry[];
+  closing: string;
+  /** The last pencil note, under her signature. */
+  footnote: string;
+}
+
+export interface DiaryEntry {
+  /** The cousin it is about. */
+  id: string;
+  name: string;
+  belief: string;
+  truth: string;
+  /** She had it wrong. */
+  wrong: boolean;
+  /** Points she moved for them over the match (what the belief cost, or paid). */
+  net: number;
+}
+
+/** The pictures the newspaper can print (drawn in code: client/src/hud/paper/woodcuts.ts). */
+export type Woodcut =
+  | 'vase' | 'bust' | 'clock' | 'urn' | 'portrait' | 'teapot' | 'coffin' | 'lifebelt' | 'stairs' | 'cat' | 'tannoy' | 'tears'
+  | 'footprints' | 'scissors' | 'exhibit' | 'nana' | 'eye' | 'crown' | 'saw' | 'secret' | 'push' | 'sleeper' | 'tea';
+
+/** The front page of the local paper: this match, as reported. */
+export interface FrontPage {
+  /** Which house it is (the masthead's look). */
+  map: MapId;
+  title: string;
+  motto: string;
+  /** The date line, left to right. */
+  dateline: string[];
+  /** The two boxes beside the masthead. */
+  ears: [string, string];
+  lead: PaperStory & { deck: string; picture: Woodcut; caption: string };
+  stories: PaperStory[];
+  obituary: { name: string; text: string };
+  standings: { id: string; name: string; share: number; crimes: number; votes: number; gets: string }[];
+  /** One line under the standings: Nana's judgement, out of 100. */
+  judgement: string;
+  brief: string[];
+  ads: { title: string; text: string }[];
+  footer: string;
+}
+
+export interface PaperStory { headline: string; paras: string[] }
 
 export type { VisitId };

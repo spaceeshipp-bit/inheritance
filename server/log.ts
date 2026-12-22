@@ -55,6 +55,9 @@ export class EventLog {
   /** The log index of the event each moment is about (for its replay). Server-side only. */
   private momentEvents = new Map<Moment, number>();
 
+  /** Who is Grandma (for moments that are hers): the match keeps it up to date. */
+  nana = '';
+
   constructor(private name: (id: string) => string = (id) => id) {}
 
   onLog(l: LogListener): void { this.logListeners.push(l); }
@@ -312,6 +315,14 @@ export class EventLog {
       this.addMoment(ev.pushedBy
         ? { kind: 'grandpa', t: ev.t, actor: ev.pushedBy, victim: ev.by, text: `${n(ev.pushedBy)} shoved ${n(ev.by)} into Grandpa's ashes.` }
         : { kind: 'grandpa', t: ev.t, actor: ev.by, text: `${n(ev.by)} trod in Grandpa and walked him all over the house.` }, this.events.length - 1);
+    }
+    // Our Little Secret, told to a second cousin, and a third: each new sole heir is a moment (hers alone till the reading).
+    if (ev.kind === 'promise') {
+      const before = [...new Set(this.events.slice(0, -1).flatMap((e) => (e.kind === 'promise' && e.to !== ev.to ? [e.to] : [])))];
+      if (before.length) {
+        const nana = this.nana;
+        this.addMoment({ kind: 'promise', t: ev.t, actor: nana, victim: ev.to, text: `Nana promised ${n(ev.to)} the lot. She had already promised it to ${before.length === 1 ? n(before[0]) : `${before.length} of the others`}.` }, this.events.length - 1);
+      }
     }
     if (ev.kind === 'break' && ev.favourite) {
       this.addMoment({

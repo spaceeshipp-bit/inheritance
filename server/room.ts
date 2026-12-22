@@ -485,6 +485,7 @@ export class Room {
       case 'input':
       case 'grandma':
       case 'vote':
+      case 'read':
         this.match?.handle(p.id, msg);
         break;
       case 'survey': {

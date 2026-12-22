@@ -17,7 +17,7 @@ export const LOUDNESS: Partial<Record<SfxKind, number>> = {
 /** Beyond this many metres cousins don't hear it at all. */
 export const RANGE: Partial<Record<SfxKind, number>> = {
   step: 10, yowl: 20, knock: 12, slam: 18, quill: 12, whistle: 14, oof: 16, cane: 14, clink: 8,
-  aww: 12, sob: 12, raspberry: 14, nyah: 14, bleep: 16, tape: 10, kaching: 14, kiss: 10, tsk: 10, hmm: 10, gasp: 12, oi: 16, thud: 14,
+  aww: 12, sob: 12, raspberry: 14, nyah: 14, bleep: 16, tape: 10, kaching: 14, kiss: 10, shh: 8, tsk: 10, hmm: 10, gasp: 12, oi: 16, thud: 14,
   jig: 20, waltz: 18, shimmy: 20, stomp: 20, dirge: 22, creak: 14, ragtime: 22, twist: 20, fanfare: 24,
 };
 

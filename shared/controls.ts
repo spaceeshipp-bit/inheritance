@@ -9,11 +9,12 @@ export const CONTROL_IDS = [
   'forward', 'back', 'left', 'right', 'gesture', 'dance', 'whisper', 'chat', 'help', 'talk',
   'run', 'sneak', 'jump', 'grab', 'throw', 'shove', 'interact', 'plant', 'compliment', 'tattle', 'takeover',
   'bless', 'tut', 'parchment', 'cane', 'aid', 'specs', 'summon', 'playDead', 'pin', 'quick', 'lockNext', 'lockPrev',
+  'pagePrev', 'pageNext', 'savePaper', 'enough',
 ] as const;
 export type ControlId = (typeof CONTROL_IDS)[number];
 
-/** Names a sentence can use besides: the four movement keys, looking round, and both ways to lock a name. */
-export const CONTROL_GROUPS = ['move', 'look', 'lock'] as const;
+/** Names a sentence can use besides: the four movement keys, looking round, both ways to lock a name, and both ways to turn a page. */
+export const CONTROL_GROUPS = ['move', 'look', 'lock', 'turn'] as const;
 export type TokenId = ControlId | (typeof CONTROL_GROUPS)[number];
 
 const KNOWN: ReadonlySet<string> = new Set<string>([...CONTROL_IDS, ...CONTROL_GROUPS]);
