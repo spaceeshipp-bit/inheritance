@@ -224,6 +224,17 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
       });
       perMatch.push(`${mf}/${mp}`);
       const blessedSoon = (id: string, t: number): boolean => evs.some((w) => w.kind === 'will' && w.via === 'bless' && w.target === id && w.t >= t && w.t - t <= 3);
+      // While she plays dead she cannot touch the will: what she heard lying there she repays as soon as
+      // she is up, so the seconds on the floor do not count towards how long she took over it.
+      const upFor = (from: number, to: number): number => {
+        let dead = 0, down = -1;
+        for (const d of evs) {
+          if (d.kind !== 'dead') continue;
+          if (!d.up) down = d.t;
+          else if (down >= 0) { dead += Math.max(0, Math.min(to, d.t) - Math.max(from, down)); down = -1; }
+        }
+        return to - from - dead;
+      };
       evs.forEach((e, i) => {
         if (e.kind === 'wish') { wishes++; if (blessedSoon(e.by, e.t)) wishBlessed++; }
         if (e.kind === 'compliment' && witnessed.get(i) && spare.get(i)) {
@@ -232,7 +243,7 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
         }
         if (e.kind === 'will' && e.via === 'bless') {
           blesses++;
-          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && e.t - x.t <= 3)) earned++;
+          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && upFor(x.t, e.t) <= 3)) earned++;
         }
       });
     }
@@ -251,7 +262,7 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
   it('she Blesses only what she witnessed: errands brought to her and compliments she heard', () => {
     expect(blesses).toBeGreaterThan(100);
     // Every quick Bless follows an errand or a compliment from that cousin.
-    expect(earned / blesses).toBeGreaterThan(0.95);
+    expect(earned / blesses, `${earned} of ${blesses}`).toBeGreaterThan(0.95);
     // Most errands are thanked (she keeps some of her budget back for culprits)...
     expect(wishes).toBeGreaterThan(100);
     expect(wishBlessed / wishes).toBeGreaterThan(0.45);
