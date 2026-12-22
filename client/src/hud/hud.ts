@@ -28,7 +28,8 @@ import { cleanText, nameOf } from './ident.js';
 import { rejectText } from './rejects.js';
 import { FullParchment } from './parchment.js';
 import { COUSIN_KEYS, GRANDMA_KEYS, Intermission, RoleReveal, VoteScreen } from './phases.js';
-import { ReadingScreen, ResultsScreen } from './reading.js';
+import { EveningScreen } from './evening.js';
+import { ReadingScreen } from './reading.js';
 import type { ReplayView } from '../render/scene.js';
 import type { SurveyAnswer, SurveyQuestion } from '../../../shared/protocol.js';
 import { SettingsPanel } from './settings.js';
@@ -38,7 +39,7 @@ import { panelRects, type HudFrame, type Rect } from './types.js';
 import { Wheel, type WheelKind } from './wheel.js';
 import { PracticeList, markPractised } from './practicelist.js';
 
-type Overlay = { root: HTMLElement; frame(s: GameState, now: number, t: number): void };
+type Overlay = { root: HTMLElement; frame(s: GameState, now: number, t: number): void; dispose?(): void };
 
 /** Words a cousin sees float up over a smash this close (m). */
 const CRASH_FLOAT_RANGE = 16;
@@ -88,6 +89,7 @@ export class Hud {
   private device: 'kbm' | 'pad' = 'kbm';
   onVote: (id: string) => void = () => {};
   onSurvey: (q: SurveyQuestion, a: SurveyAnswer) => void = () => {};
+  onRead: () => void = () => {};
   onParchmentSet: (target: string, value: number) => void = () => {};
 
   constructor(private hudRoot: HTMLElement, labels: HTMLElement, private overlayRoot: HTMLElement, private s: GameState) {
@@ -410,6 +412,7 @@ export class Hud {
     if (key === this.overlayKey) return;
     if (o) this.toasts.clear();
     this.overlay?.root.remove();
+    this.overlay?.dispose?.();
     this.overlay = o;
     this.overlayKey = key;
     if (o) this.overlayRoot.appendChild(o.root);
@@ -429,7 +432,7 @@ export class Hud {
       case 'intermission': this.wantOverlay(`int-${s.visit}`, () => new Intermission(s)); break;
       case 'reading': if (reading) this.wantOverlay('reading', () => new ReadingScreen(s, reading)); break;
       case 'vote': this.wantOverlay('vote', () => new VoteScreen(s, (id) => this.onVote(id))); break;
-      case 'results': if (results) this.wantOverlay('results', () => new ResultsScreen(s, results, (q, a) => this.onSurvey(q, a))); break;
+      case 'results': if (results) this.wantOverlay('results', () => new EveningScreen(s, results, (q, a) => this.onSurvey(q, a), () => this.onRead(), () => this.settingsPanel.isOpen)); break;
       default: this.setOverlay(null, ''); break;
     }
   }

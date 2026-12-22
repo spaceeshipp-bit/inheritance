@@ -22,7 +22,7 @@ export const OUTCOME_TEXT: Record<CousinOutcome, string> = {
 };
 
 /** How good a moment is for the reading: lower is better. */
-const MOMENT_RANK: Record<MomentKind, number> = { framed: 0, overboard: 0.5, 'big-cut': 1, 'love-you-nana': 2, 'behind-her-back': 3, 'favourite-broken': 4, 'caught-red-handed': 5, cheek: 6, thunder: 2.5, grandpa: 3.5, graveside: 0.25, mourner: 2.2, catapult: 1.5, buried: 0.4, tumble: 0.6, tannoy: 2.8 };
+const MOMENT_RANK: Record<MomentKind, number> = { framed: 0, overboard: 0.5, 'big-cut': 1, 'love-you-nana': 2, 'behind-her-back': 3, 'favourite-broken': 4, 'caught-red-handed': 5, cheek: 6, thunder: 2.5, grandpa: 3.5, graveside: 0.25, mourner: 2.2, catapult: 1.5, buried: 0.4, tumble: 0.6, tannoy: 2.8, promise: 0.7 };
 
 /**
  * The (at most) `max` moments worth reading out: people before bots, then
@@ -251,7 +251,6 @@ function surveyPanel(role: Role, onSurvey: (q: SurveyQuestion, a: SurveyAnswer) 
 
 export class ResultsScreen {
   readonly root = el('div', 'phase-card results');
-  private timer = el('div', 'phase-timer');
 
   constructor(s: GameState, r: FinalResult, onSurvey?: (q: SurveyQuestion, a: SurveyAnswer) => void) {
     this.root.appendChild(el('div', 'reveal-kicker', 'Results'));
@@ -302,11 +301,6 @@ export class ResultsScreen {
     this.root.appendChild(el('div', 'results-metrics',
       `Shoves ${mt.shoves} - Breaks ${mt.breaks} - Plants ${mt.plants} (owner accused ${mt.plantsAccusedOwner})` +
       (mt.framingAccuracy !== null ? ` - Framing success ${Math.round(mt.framingAccuracy * 100)}%` : '')));
-    this.root.appendChild(this.timer);
     if (onSurvey && s.role) this.root.appendChild(surveyPanel(s.role, onSurvey));
-  }
-
-  frame(s: GameState, now: number): void {
-    setText(this.timer, `Back to the lobby in ${Math.max(0, Math.ceil(s.phaseEndsAt - now))}`);
   }
 }

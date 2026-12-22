@@ -91,6 +91,8 @@ export interface MapDef {
    * below the bottom of it, so the fall is seen.
    */
   drops?: Volume[];
+  /** Gaps in a ship's rail (floor plan): the way a shoved cousin reaches the `drops`, for bots who mean to help. */
+  railGaps?: Rect[];
   /** Height of the ground where there is no floor box (default 0). The sea around a ship is far below. */
   voidFloor?: number;
   /**

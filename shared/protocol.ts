@@ -74,6 +74,8 @@ export type ClientMsg =
   | { t: 'vote'; target: string }
   /** One click on the results screen's playtest survey (about the match just played). */
   | { t: 'survey'; q: SurveyQuestion; a: SurveyAnswer }
+  /** Seen enough of the results: once every player still here has, the room goes back to its lobby. */
+  | { t: 'read' }
   /** WebRTC signalling, relayed by the server to `to` within the same room. */
   | { t: 'rtc'; to: string; data: RtcSignal }
   | { t: 'ping'; ts: number };

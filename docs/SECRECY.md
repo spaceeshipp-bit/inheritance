@@ -30,6 +30,7 @@ Players in a match are Grandma and the cousins; everybody else in the room
 | `will` | Everyone (the will is public) | The free Tut's `reason: 'favourite'` only to Grandma (match.test.ts). The take-over split is a public will change. |
 | `will-rejected`, `found`, `summon-ignored` | Grandma only | `found` reveals an item's owner only when she finds it in front of her. |
 | `moment` | The cousin who earned it; Grandma only Caught Red-Handed, The Cheek of It, Dancing on Her Grave and Gone Too Soon (she saw or heard it) and Big Cut (she did it) | Favourite Broken and Framed are held back to the reading (match.test.ts). No moment text sent mid-match says which heirloom was the Favourite: Caught Red-Handed for breaking it reads "a broken heirloom" (server-review.test.ts). |
+| What Grandma misheard (`heard` in the log), a cousin's nap, a take-over (`doze`, `takeover`) | Nobody | Log entries only, for her diary and the paper at the results; she already got the misheard line itself as a `bubble`, and never what was really said (story.test.ts). |
 | `quill`, `whistle` | Cousins within `WILL.quillRange` / `HEARING_AID.whistleRange` of her | — |
 | `dingdong`; `bubble` with `tannoy` | Everyone | An announcement over the care home's tannoy goes to every cousin by name; Grandma gets every word clearly (nothing under the thunder) but `from` is `''` unless she can see the speaker, with the tannoy's position (tannoy.test.ts). |
 | `buried`, `knock` | `buried`: everyone (the lid slams in front of the room); `knock`: cousins within 12 m, Grandma when she can hear it | `buried` is on the cousin's entry in every snapshot (coffin.test.ts). |
@@ -45,6 +46,7 @@ Players in a match are Grandma and the cousins; everybody else in the room
 | --- | --- | --- |
 | `match` | Each player | Grandma's preference cards only to Grandma. Cousin names and signature items are public. |
 | `phase`, `reading`, `results` | Players | The reading and results reveal everything, by design, after the match. |
+| Nana's Diary and the newspaper (`diary`, `paper` in `results`) | Every player, the same | Written from the secret log the moment the votes are in, so neither can colour the vote: nothing of either is in `reading` or any earlier message (story.test.ts). The diary's beliefs start only from what she perceived; the truth beside them, and everything in the paper, is the server's. Names and typed lines are cleaned, capped and sent as plain text, and drawn as text (never markup). |
 | `lobby` | Everyone in the room | Spectators also get `inProgress`: the phase, its clock and the live will (public facts only; room-limits.test.ts). |
 | `peers`, `rtc` | Voice groups | While a match runs, its players pair only with each other and spectators only with each other; the signalling relay enforces it (room-limits.test.ts). |
 | `welcome`, `error`, `pong` | That connection | Rejoin token only to its owner. |
@@ -81,6 +83,9 @@ only that. Each speaker can only reveal more of themselves, never of others.
   as spent, so if Grandma then uses the last 5 points of her visit budget, or
   of the rolling cap within 30 s of it, their bar reads 0 while she still edits:
   that tells them a free Tut happened (not which heirloom). Accepted, low.
+- **The seed on the front page.** The paper's issue number comes from the seed that chooses its wording. That
+  seed is derived from the match's own, one way, with a different constant from the one that picks what she
+  mishears, and is sent only when the match is over. Nothing to be gained.
 - **Debug hooks** stay in the build on purpose: `window.__inh` (this client's
   state, net, input, renderer, settings) and `window.__voiceDebug` (this
   client's voice graph). They expose only what this client already received.

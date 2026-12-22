@@ -192,7 +192,8 @@ export const DINNER = {
 /** What Nana Saw at the reading: each replay's title card and the pause after it (s). */
 export const REPLAY = { title: 1.6, gap: 1.0 } as const;
 export const VOTE_TIME = 20;
-export const RESULTS_TIME = 15;
+/** Time to read Nana's diary and the front page out loud to each other. Over sooner once every player has seen enough. */
+export const RESULTS_TIME = 55;
 
 /**
  * The Storm: the power is out. Grandma carries a candle (she can identify
@@ -397,6 +398,39 @@ export const BOTS = {
   complimentMax: 1.6,
   /** Wishes are handed over from about this far (WISH.deliverRange is the limit). */
   deliverAt: 1.4,
+  /**
+   * House tricks (server/housetricks.ts): shoving a relative into an open
+   * coffin, overboard or through Grandpa's ashes, throwing Mittens at an
+   * heirloom, and the tannoy. They count as sabotage like any other act (same
+   * gaps, same manners about being seen); these keep them a treat.
+   */
+  tricks: {
+    /** A bot free to misbehave looks round for somebody well placed this often (s), and goes for it with this chance times its mischief. */
+    lookEvery: 0.8,
+    disposeChance: 0.5,
+    /** Only somebody this close (m), and it gives up on them after this long (s). */
+    disposeRange: 9,
+    disposePatience: 16,
+    /** Having decided to do somebody down, how often it takes the chance when there is one, or follows somebody about near one (within stalkRange m of it, for stalkFor s). */
+    keenPlaced: 0.8,
+    keenStalk: 0.5,
+    stalkRange: 8,
+    stalkFor: 12,
+    /** Somebody who wanders out of line is followed about for this long (s), in case. */
+    disposeLinger: 3.5,
+    /** House-wide, this long between disposals (s) (they are news; six in a visit are a queue). */
+    disposeGap: 32,
+    /** With Mittens about and a clear shot: how often a bot uses her instead of its hands, or (each look round) just because; and how far it will go for her (m). */
+    catInstead: 0.5,
+    catIdle: 0.08,
+    catRange: 9,
+    /** Tannoy announcements, house-wide: at least this long apart (s), up to as much again; and how far a bot will walk to make one (m). */
+    tannoyGap: 45,
+    tannoyRange: 16,
+    /** The bot Grandma makes this much of being told a name by the ceiling, and Tuts them this often. */
+    tannoySuspicion: 0.5,
+    tannoyTut: 0.2,
+  },
   /** The bot Grandma: chances she reacts to what she perceives. */
   grandma: {
     blessWish: 0.9,
