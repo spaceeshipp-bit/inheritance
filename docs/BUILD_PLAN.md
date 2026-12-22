@@ -8,8 +8,12 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
 
 - Everything is on `main`: the November work plus the reliability, controls, voice relay and story
   work listed under Status.
-- Next, in order: a real playtest with friends on all four maps (nobody but bots and test scripts
-  has played it yet); then the art track, when the owner says so.
+- Paused on 2026-12-22 at the owner's request. Next, when they are back: the graphics and testing.
+  - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
+    played it yet).
+  - Graphics: proposed, not yet approved: the claymation, doll's-house look of the concept frames in
+    the owner's Higgsfield library, starting with one finished sample in the game (Nana, one cousin,
+    the manor hall) for the owner to approve before anything else changes. Ask which look they want first.
 - The look book (maps, eight path-traced renders, gestures, four art directions, asset sources) is a
   private Claude artifact: https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict:
   a good base, with the graphics level-up to come later, so lightmap baking is paused
