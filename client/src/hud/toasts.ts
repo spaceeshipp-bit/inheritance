@@ -1,6 +1,7 @@
 // Short notices stacked at the top centre. The same notice again refreshes its
 // line with a count instead of stacking copies (review P7: rejections piled up).
 import { el } from '../util.js';
+import { saying } from './keycaps.js';
 
 export type ToastKind = 'info' | 'good' | 'bad' | 'moment' | 'warn';
 
@@ -22,7 +23,8 @@ export class Toasts {
       same.badge.textContent = `×${same.count}`;
       return;
     }
-    const e = el('div', `toast toast-${kind}`, text);
+    const e = el('div', `toast toast-${kind}`);
+    e.appendChild(saying('span', '', text));
     this.root.appendChild(e);
     this.items.push({ e, until: now + seconds * 1000, key, count: 1, badge: null });
     while (this.items.length > 4) this.items.shift()?.e.remove();

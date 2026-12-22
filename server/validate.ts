@@ -1,6 +1,7 @@
 // Strict validation of everything a client sends. Anything malformed becomes
 // null (and is dropped); numbers are clamped into range; strings are trimmed
 // and stripped of control characters. The server never trusts a client shape.
+import { TOKEN_BRACKETS } from '../shared/controls.js';
 import { isEmoteId } from '../shared/emotes.js';
 import { isPracticeRole } from '../shared/practice.js';
 import { QUICKCHAT } from '../shared/constants.js';
@@ -55,7 +56,8 @@ const BOT_TAG = /[([{]\s*bot\s*[)\]}]?$/i;
 
 /** Remove control and invisible characters, tame stacked accents, collapse whitespace, cap the length. */
 export function cleanText(s: string, max: number): string {
-  return s.replace(CONTROL_CHARS, ' ').replace(INVISIBLE, '').replace(MARK_RUN, '$1')
+  // (The brackets mark a control's name in the game's own sentences: a name or a line may not fake one.)
+  return s.replace(CONTROL_CHARS, ' ').replace(INVISIBLE, '').replace(TOKEN_BRACKETS, '').replace(MARK_RUN, '$1')
     .replace(/\s+/g, ' ').trim().slice(0, max)
     .replace(HALF_PAIR_AT_END, '') // never end on half a surrogate pair
     .trim();

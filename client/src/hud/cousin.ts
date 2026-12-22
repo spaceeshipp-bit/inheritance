@@ -3,6 +3,8 @@
 // see you sabotaging), a marker on the cousin your shove would hit, shove
 // cooldown, throw charge, plant ring, and an arrow to Nana at the screen edge
 // when she is off screen.
+import { key } from '../../../shared/controls.js';
+import { say, saying } from './keycaps.js';
 import { COUSIN, TANNOY, VOICE, WISH } from '../../../shared/constants.js';
 import { mapById } from '../../../shared/map.js';
 import { dist, flatDist, forward, hearingBand, visionBand } from '../../../shared/senses.js';
@@ -13,7 +15,7 @@ import { cleanName, swatch } from './ident.js';
 import { edgePoint, propName, type HudFrame, type Rect } from './types.js';
 import { WillList } from './willview.js';
 
-/** One context prompt: the key to press and what it does. */
+/** One context prompt: what to press (naming the control: shared/controls.ts key()) and what it does. */
 export interface Prompt {
   key: string;
   text: string;
@@ -35,7 +37,6 @@ export interface PromptCtx {
   /** Nana's summons, when it is on and you are not with her yet: seconds left. */
   summonLeft: number | null;
   pushGrandma: boolean;
-  pad: boolean;
   name: (id: string) => string;
   itemName: (owner: string) => string;
   propLabel: (p: PropSnap) => string;
@@ -74,8 +75,8 @@ export function hazardBy(p: Vec3, hazards: { min: Vec3; max: Vec3; word: string 
 
 const KEYS = {
   // The wheels open while their key is held and say the line you point at when it is let go: a tap says nothing.
-  kbm: { compliment: 'Hold Q', tattle: 'Hold T', interact: 'E', grab: 'LMB', throw: 'RMB', plant: 'Hold G', shove: 'F', drop: 'LMB' },
-  pad: { compliment: 'Hold LB', tattle: 'Hold D-pad up', interact: 'Y', grab: 'RT', throw: 'RB', plant: 'Hold D-pad down', shove: 'X', drop: 'RT' },
+  compliment: `Hold ${key('compliment')}`, tattle: `Hold ${key('tattle')}`, interact: key('interact'), grab: key('grab'),
+  throw: key('throw'), plant: `Hold ${key('plant')}`, shove: key('shove'), drop: key('grab'),
 } as const;
 
 /** Is `o` within grabbing / stealing reach of `me` (the server's inReach)? */
@@ -126,7 +127,7 @@ function markOf(me: CharSnap, chars: Iterable<CharSnap>, props: PropSnap[]): { c
  */
 export function rankPrompts(c: PromptCtx): Prompt[] {
   const { me, grandma: g } = c;
-  const k = c.pad ? KEYS.pad : KEYS.kbm;
+  const k = KEYS;
   const props = [...c.props];
   const others = [...c.chars].filter((o) => o.id !== c.selfId);
   if (me.state === 'ragdoll') return [{ key: '', text: 'Oof!', sabotage: false, score: 100 }];
@@ -213,8 +214,6 @@ export class CousinHud {
   private shoveMark = el('div', 'shove-mark');
   private shove = el('div', 'cd-ring');
   private shoveArc: SVGCircleElement;
-  /** The key on the shove ring (F, or X on a controller). */
-  private shoveKey: HTMLElement;
   private charge = el('div', 'charge');
   private chargeFill = el('div', 'charge-fill');
   private plant = el('div', 'plant-ring');
@@ -248,9 +247,9 @@ export class CousinHud {
     setText(this.itemName, `Your ${me.itemName}`);
 
     const bar = el('div', 'actionbar hud-panel');
-    this.shove.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="ring-bg"/><circle cx="20" cy="20" r="17" class="ring-fg" transform="rotate(-90 20 20)"/></svg><span class="cd-key">F</span><span class="cd-label">Shove</span>`;
+    this.shove.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="ring-bg"/><circle cx="20" cy="20" r="17" class="ring-fg" transform="rotate(-90 20 20)"/></svg><span class="cd-key"></span><span class="cd-label">Shove</span>`;
     this.shoveArc = this.shove.querySelectorAll('circle')[1] as SVGCircleElement;
-    this.shoveKey = this.shove.querySelector('.cd-key') as HTMLElement;
+    say(this.shove.querySelector('.cd-key') as HTMLElement, key('shove'));
     this.charge.append(el('span', 'charge-label', 'Throw'), this.chargeFill);
     this.voice.append(el('span', 'ico', ''), this.voiceText, this.voiceFill);
     (this.voice.firstChild as HTMLElement).innerHTML = ICONS.mic;
@@ -260,7 +259,8 @@ export class CousinHud {
     this.plantArc = this.plant.querySelectorAll('circle')[1] as SVGCircleElement;
 
     this.prompts.append(this.seenWarn, this.promptRow);
-    this.shoveMark.innerHTML = `<span class="sm-ico">${ICONS.hand}</span><span class="sm-key">F</span>`;
+    this.shoveMark.innerHTML = `<span class="sm-ico">${ICONS.hand}</span><span class="sm-key"></span>`;
+    say(this.shoveMark.lastChild as HTMLElement, key('shove'));
     this.arrowIco.innerHTML = ICONS.arrow;
     this.arrow.append(this.arrowIco, this.arrowLabel);
     const cross = el('div', 'crosshair');
@@ -331,7 +331,7 @@ export class CousinHud {
     const prompts = me ? rankPrompts({
       me, selfId: s.selfId, grandma: g, chars: view.chars.values(), props: view.props.values(), wishKind: s.wish?.kind ?? null,
       summonLeft: summon && flatDist(me.pos, summon.pos) > 4 ? summon.endsAt - f.now : null,
-      pushGrandma: !!s.match?.options.pushGrandma, pad: f.device === 'pad',
+      pushGrandma: !!s.match?.options.pushGrandma,
       name: (id) => cleanName(s.name(id)), itemName: (owner) => s.cousin(owner)?.itemName ?? 'item', propLabel: (p) => propName(p, s),
       tannoy: mapById(s.match?.options.map).tannoy ?? null,
       hazards: hazardsOf(s.match?.options.map),
@@ -350,7 +350,6 @@ export class CousinHud {
       setStyle(this.shoveMark, 'transform', `translate(${hp.x.toFixed(0)}px, ${hp.y.toFixed(0)}px) translate(-50%, -50%)`);
       this.shoveMark.classList.toggle('cooling', !cdReady);
       this.shoveMark.classList.toggle('seen', eye === 'seen');
-      setText(this.shoveMark.lastChild as HTMLElement, f.device === 'pad' ? 'X' : 'F');
     }
 
     // Shove cooldown, throw charge, voice.
@@ -358,7 +357,6 @@ export class CousinHud {
     const circ = 2 * Math.PI * 17;
     setStyle(this.shoveArc, 'stroke-dasharray', `${(circ * (1 - cdFrac)).toFixed(1)} ${circ.toFixed(1)}`);
     this.shove.classList.toggle('cooling', cdFrac > 0);
-    setText(this.shoveKey, f.device === 'pad' ? KEYS.pad.shove : KEYS.kbm.shove);
     this.shove.classList.toggle('armed', cdFrac === 0 && !!tgt);
     const ch = me?.charge ?? 0;
     show(this.charge, ch > 0);
@@ -400,7 +398,7 @@ export class CousinHud {
     this.promptRow.textContent = '';
     for (const p of list) {
       const chip = el('div', `prompt${p.sabotage ? ' sabotage' : ''}${p.sabotage && seen ? ' seen' : ''}${p.dim ? ' dim' : ''}`);
-      if (p.key) chip.appendChild(el('kbd', '', p.key));
+      if (p.key) chip.appendChild(saying('span', 'prompt-key', p.key));
       chip.appendChild(el('span', '', p.text));
       this.promptRow.appendChild(chip);
     }

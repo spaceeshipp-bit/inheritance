@@ -22,7 +22,7 @@ async function booth(role: Role, only: Set<string> | null, gfx: string): Promise
   const browser = await launchBrowser();
   try {
     const base = `http://127.0.0.1:${srv.port}`;
-    const me = await Player.open(browser, `${base}/?name=Poser`, 'Poser', `emote-${role}`, { width: 960, height: 720 });
+    const me = await Player.open(browser, `${base}/?name=Poser`, 'Poser', `emote-${role}`, { viewport: { width: 960, height: 720 } });
     await gather(me, [], base);
     await setWilling(me, role === 'grandma');
     await me.page.getByText('Start the visit').click();

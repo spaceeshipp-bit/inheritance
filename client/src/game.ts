@@ -1,5 +1,8 @@
 // Match controller: per-frame glue between state, input, renderer, HUD, SFX
 // and voice; turns action keys into protocol messages.
+import { key } from '../../shared/controls.js';
+import { labels } from './controls.js';
+import { say } from './hud/keycaps.js';
 import { COUSIN, TICK_HZ } from '../../shared/constants.js';
 import type { ClientMsg, GameEvent } from '../../shared/protocol.js';
 import { dist } from '../../shared/senses.js';
@@ -70,9 +73,6 @@ export class Game {
     d.hud.chat.onClose = () => { d.input.typing = false; };
     document.body.appendChild(this.takeover);
     show(this.takeover, false);
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyJ' && this.takeover.style.display !== 'none' && !d.input.typing) d.send({ t: 'takeover' });
-    });
   }
 
   private get s(): GameState { return this.d.state; }
@@ -86,6 +86,7 @@ export class Game {
     renderer.setMatch({ map: m.options.map === 'random' ? 'manor' : m.options.map, grandmaId: m.grandmaId, cousins: m.cousins.map((c) => ({ id: c.id, color: c.color, item: c.item })) });
     hud.startMatch();
     input.role = m.role;
+    labels.set({ role: m.role });
     input.clear();
     this.needYaw = true;
     this.needYawFrom = 0;
@@ -176,6 +177,12 @@ export class Game {
         // The chat box swallows key-ups: let go of push-to-talk now or it would stay on.
         if (down && !hud.chat.isOpen) { input.typing = true; input.clear(); input.releaseTalk(); hud.chat.open(); }
         return;
+      case 'padLost':
+        hud.toasts.push('Controller disconnected. Back to mouse and keyboard.', 'warn', 4);
+        // Falls through: whatever it held is gone too.
+      case 'dropped':
+        if (hud.wheel.isOpen) { hud.wheel.close(); input.lookFrozen = false; }
+        return;
       case 'back':
         if (!down) return;
         if (this.parchmentOpen) this.toggleParchment();
@@ -209,7 +216,7 @@ export class Game {
       case 'bless':
       case 'tut': {
         const t = this.target?.id ?? this.lockedId();
-        if (!t) { hud.toasts.push(input.lastDevice === 'pad' ? 'Aim at a cousin, or lock a name with the D-pad.' : 'Aim at a cousin, or scroll to lock a name.', 'warn', 2); return; }
+        if (!t) { hud.toasts.push(`Aim at a cousin, or lock a name with ${key('lock')}.`, 'warn', 2); return; }
         send({ t: 'grandma', a, target: t });
         sfx.play(a === 'bless' ? 'bless' : 'tut');
         return;
@@ -378,7 +385,7 @@ export class Game {
     hud.frame({
       state: s, view, now, t, dt, project: (p) => renderer.project(p), whisper, talking: voice.level('self'),
       micOk: this.d.micOk(), shoveCd: this.shoveCd, target: this.target, locked: this.isGrandma ? this.lockedId() : null,
-      device: input.lastDevice, pointerLocked: input.locked,
+      device: labels.device, pointerLocked: input.locked,
     }, {
       ids: [...view.chars.keys()], selfId: s.selfId, headPos: (id) => renderer.headPos(id), project: (p) => renderer.project(p),
       showTags: !this.isGrandma, name: (id) => s.name(id), color: (id) => s.cousin(id)?.color ?? '#ddd',
@@ -403,7 +410,7 @@ export class Game {
     // (`live` above: roles, visit or intermission.)
     const gDown = !this.isGrandma && live && g?.state === 'sleeping';
     show(this.takeover, gDown);
-    if (gDown) this.takeover.textContent = `Nana has nodded off (disconnected). Press ${this.d.input.lastDevice === 'pad' ? 'View' : 'J'} to take over as Grandma.`;
+    if (gDown) say(this.takeover, `Nana has nodded off (disconnected). Press ${key('takeover')} to take over as Grandma.`);
   }
 
   private footsteps(view: View, dt: number): void {

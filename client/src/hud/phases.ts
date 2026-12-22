@@ -1,4 +1,6 @@
 // Full-screen phase cards: role reveal, intermission, the "who was worst" vote.
+import { key } from '../../../shared/controls.js';
+import { controlsList, saying } from './keycaps.js';
 import { VISITS } from '../../../shared/constants.js';
 import type { VisitId } from '../../../shared/types.js';
 import type { GameState } from '../state.js';
@@ -6,9 +8,6 @@ import { el, fmtTime, setStyle, setText } from '../util.js';
 import { botGlyph, isBot, nameOf, swatch } from './ident.js';
 import { WillList } from './willview.js';
 import { mapWords } from './mapwords.js';
-
-export const COUSIN_KEYS = 'WASD move - Shift run - C sneak - Space jump - LMB grab - RMB throw - F shove - E interact/steal - G plant - Q quick-chat - T tattle - Z gesture - X dance - Alt whisper - Enter chat';
-export const GRANDMA_KEYS = 'WASD move - E Bless - Q Tut - Scroll lock name - Tab parchment - LMB cane - RMB hearing aid - F spectacles - R summon - G play dead - C pin - V quick-chat - Z gesture - X dance - Enter chat';
 
 /** The one-line goal on each role card (review P3: no stated goal). */
 export const ROLE_GOAL = {
@@ -40,12 +39,12 @@ export class RoleReveal {
       this.root.appendChild(this.goal(ROLE_GOAL.grandma));
       const ul = el('ul', 'reveal-list');
       for (const t of [
-        'Bless (E) the dears who flatter you, Tut (Q) the wicked ones. Tab opens the full parchment.',
-        'You only see sharply up close. Spectacles (F) help for a moment; the hearing aid (RMB) too.',
+        `Bless (${key('bless')}) the dears who flatter you, Tut (${key('tut')}) the wicked ones. ${key('parchment')} opens the full parchment.`,
+        `You only see sharply up close. Spectacles (${key('specs')}) help for a moment; the hearing aid (${key('aid')}) too.`,
         'Catch them at it! Planted evidence is not always what it seems...',
-        'Shake your cane at them (Z), or dance (X) to remind them you are still alive.',
-        'Once a visit, play dead (G): drop to the floor and peek at who weeps and who dances on your grave.',
-      ]) ul.appendChild(el('li', '', t));
+        `Shake your cane at them (${key('gesture')}), or dance (${key('dance')}) to remind them you are still alive.`,
+        `Once a visit, play dead (${key('playDead')}): drop to the floor and peek at who weeps and who dances on your grave.`,
+      ]) ul.appendChild(saying('li', '', t));
       this.root.appendChild(ul);
       if (m.prefCards?.length) {
         const cards = el('div', 'reveal-cards');
@@ -53,7 +52,7 @@ export class RoleReveal {
         for (const c of m.prefCards) cards.appendChild(el('div', 'pref-card', c));
         this.root.appendChild(cards);
       }
-      this.root.appendChild(el('div', 'reveal-keys', GRANDMA_KEYS));
+      this.root.appendChild(controlsList('grandma'));
     } else {
       const me = s.cousin(s.selfId);
       this.root.classList.add('cousin');
@@ -70,14 +69,14 @@ export class RoleReveal {
         'Flatter Nana to her face: compliments, fetch her wishes, bring her tea.',
         'Behind her back: shove, smash heirlooms, steal items and plant them to frame your cousins.',
         'Watch the Nana Senses (top right). If she sees you, she knows.',
-        'Pull faces (Z) and dance (X) behind her back. To her face, it had better be heart hands.',
+        `Pull faces (${key('gesture')}) and dance (${key('dance')}) behind her back. To her face, it had better be heart hands.`,
         "Grandpa is in the urn. Break it, and whoever treads in him leaves a grey trail to themselves.",
         ...(mapWords(m.options.map).tip ? [mapWords(m.options.map).tip as string] : []),
-      ]) ul.appendChild(el('li', '', t));
+      ]) ul.appendChild(saying('li', '', t));
       this.root.appendChild(ul);
-      this.root.appendChild(el('div', 'reveal-keys', COUSIN_KEYS));
+      this.root.appendChild(controlsList('cousin'));
     }
-    this.root.appendChild(el('div', 'reveal-help', 'Press H any time for the controls. The gear (top right) has the settings.'));
+    this.root.appendChild(saying('div', 'reveal-help', `Press ${key('help')} any time for the controls. The gear (top right) has the settings, the keys too.`));
     const progress = el('div', 'reveal-progress');
     progress.appendChild(this.bar);
     this.root.append(this.timer, progress);

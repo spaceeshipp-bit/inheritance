@@ -3,6 +3,8 @@
 // The lobby also shows a match that is already running to players who are not
 // in it (joined mid-match, replaced, back too late): its phase, time left and
 // the live will. The title shows connection progress and "open in another tab".
+import { key } from '../../../shared/controls.js';
+import { saying } from './keycaps.js';
 import { MAPS, MAP_IDS, type MapId } from '../../../shared/map.js';
 import { MAX_PLAYERS, MIN_PLAYERS, VISITS } from '../../../shared/constants.js';
 import type { MatchInProgress } from '../../../shared/protocol.js';
@@ -143,7 +145,7 @@ export class Screens {
   private micFill = el('div', 'mic-fill');
   private micText = el('div', 'mic-text', 'Microphone: not started');
   private ptt = el('input');
-  private pttLabel = el('span', '', 'Push-to-talk (hold B)');
+  private pttLabel = saying('span', '', `Push-to-talk (hold ${key('talk')})`);
   private lobbyErr = el('div', 'err');
   private ipBox = el('div', 'in-progress');
   private ipText = el('div', 'ip-text');
@@ -321,10 +323,9 @@ export class Screens {
   }
   hide(): void { show(this.root, false); }
 
-  /** Show the push-to-talk setting (also changed from the settings panel) and its key. */
-  setPushToTalk(on: boolean, keyName: string): void {
+  /** Show the push-to-talk setting (also changed from the settings panel). */
+  setPushToTalk(on: boolean): void {
     this.ptt.checked = on;
-    setText(this.pttLabel, `Push-to-talk (hold ${keyName})`);
   }
 
   /** This game is open in another tab, which took the seat. */

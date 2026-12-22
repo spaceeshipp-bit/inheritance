@@ -2,6 +2,8 @@
 // useful ("Stand next to a cousin and press E..."), one at a time, each shown
 // once per browser. Remembered in localStorage when the browser allows it;
 // a private window just shows them again. ?coach=reset forgets them.
+import { key } from '../../../shared/controls.js';
+import { say } from './keycaps.js';
 import type { Role } from '../../../shared/types.js';
 import { el } from '../util.js';
 import { ICONS } from './icons.js';
@@ -11,7 +13,6 @@ export interface CoachState {
   role: Role;
   /** Local seconds since this visit began. */
   visitT: number;
-  device: 'kbm' | 'pad';
   /** Flat metres to Nana (cousins), Infinity if unknown. */
   nanaDist: number;
   /** Another cousin within a few steps whose signature item is still on them. */
@@ -30,9 +31,8 @@ export type CoachNote = 'quick' | 'pinch' | 'plant' | 'shove' | 'bless' | 'tut' 
 export interface Tip {
   id: string;
   role: Role;
-  /** Text with [key] caps, for mouse and keyboard and for a controller. */
-  kbm: string;
-  pad: string;
+  /** What it says (keycaps.ts draws the keys it names). */
+  text: string;
   when: (c: CoachState) => boolean;
   done: (c: CoachState, notes: ReadonlySet<CoachNote>) => boolean;
   /** Give up (and count it as seen) after this many seconds on screen. */
@@ -42,50 +42,43 @@ export interface Tip {
 export const TIPS: readonly Tip[] = [
   {
     id: 'c-nana', role: 'cousin', maxShow: 22,
-    kbm: 'Nana is over there — walk up, hold [Q] and pick a line to compliment her',
-    pad: 'Nana is over there — walk up, hold [LB] and pick a line to compliment her',
+    text: `Nana is over there — walk up, hold ${key('compliment')} and pick a line to compliment her`,
     when: () => true,
     done: (_c, n) => n.has('quick'),
   },
   {
     id: 'c-pinch', role: 'cousin', maxShow: 16,
-    kbm: 'Stand next to a cousin and press [E] to pinch their signature item',
-    pad: 'Stand next to a cousin and press [Y] to pinch their signature item',
+    text: `Stand next to a cousin and press ${key('interact')} to pinch their signature item`,
     when: (c) => c.markNear && !c.holdingStolen,
     done: (c, n) => c.holdingStolen || n.has('pinch'),
   },
   {
     id: 'c-plant', role: 'cousin', maxShow: 16,
-    kbm: 'Hold [G] to plant a stolen item',
-    pad: 'Hold [D-pad down] to plant a stolen item',
+    text: `Hold ${key('plant')} to plant a stolen item`,
     when: (c) => c.holdingStolen,
     done: (c, n) => n.has('plant') || !c.holdingStolen,
   },
   {
     id: 'c-shove', role: 'cousin', maxShow: 12,
-    kbm: '[F] shoves — not where Nana can see',
-    pad: '[X] shoves — not where Nana can see',
+    text: `${key('shove')} shoves — not where Nana can see`,
     when: (c) => c.cousinNear,
     done: (_c, n) => n.has('shove'),
   },
   {
     id: 'g-aim', role: 'grandma', maxShow: 20,
-    kbm: 'Aim at a cousin: [E] Bless, [Q] Tut',
-    pad: 'Aim at a cousin: [RB] Bless, [LB] Tut',
+    text: `Aim at a cousin: ${key('bless')} Bless, ${key('tut')} Tut`,
     when: () => true,
     done: (_c, n) => n.has('bless') || n.has('tut'),
   },
   {
     id: 'g-tab', role: 'grandma', maxShow: 14,
-    kbm: '[Tab] opens the full will',
-    pad: '[View] opens the full will',
+    text: `${key('parchment')} opens the full will`,
     when: (c) => c.visitT > 5,
     done: (_c, n) => n.has('parchment'),
   },
   {
     id: 'g-senses', role: 'grandma', maxShow: 14,
-    kbm: '[Right click] hearing aid; [F] spectacles',
-    pad: '[LT] hearing aid; [Y] spectacles',
+    text: `${key('aid')} hearing aid; ${key('specs')} spectacles`,
     when: (c) => c.visitT > 10,
     done: (c) => c.aidOrSpecs,
   },
@@ -127,20 +120,6 @@ export function pickTip(role: Role, seen: ReadonlySet<string>, c: CoachState, no
   return pool.find((t) => t.when(c) && !t.done(c, notes)) ?? null;
 }
 
-/** Render "[Q] does a thing" with key caps. */
-export function tipHtmlParts(text: string): { key: boolean; text: string }[] {
-  const out: { key: boolean; text: string }[] = [];
-  const re = /\[([^\]]+)\]/g;
-  let last = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index > last) out.push({ key: false, text: text.slice(last, m.index) });
-    out.push({ key: true, text: m[1] });
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) out.push({ key: false, text: text.slice(last) });
-  return out;
-}
-
 export class Coach {
   /** A HUD panel: edge markers keep off it. */
   readonly root = el('div', 'coach hud-panel');
@@ -150,7 +129,6 @@ export class Coach {
   private shownFor = 0;
   private idleFor = GAP;
   private notes = new Set<CoachNote>();
-  private device: 'kbm' | 'pad' | null = null;
 
   constructor(private role: Role) {
     this.seen = loadSeen();
@@ -182,7 +160,6 @@ export class Coach {
         this.root.style.display = 'none';
         return;
       }
-      if (c.device !== this.device) this.render(tip, c.device);
       return;
     }
     this.idleFor += dt;
@@ -191,7 +168,7 @@ export class Coach {
     if (!next) return;
     this.current = next;
     this.shownFor = 0;
-    this.render(next, c.device);
+    say(this.body, next.text);
     this.root.style.display = '';
     this.root.classList.remove('enter');
     void this.root.offsetWidth;
@@ -202,14 +179,5 @@ export class Coach {
     if (this.seen.has(id)) return;
     this.seen.add(id);
     saveSeen(this.seen);
-  }
-
-  private render(tip: Tip, device: 'kbm' | 'pad'): void {
-    this.device = device;
-    this.body.textContent = '';
-    for (const p of tipHtmlParts(device === 'pad' ? tip.pad : tip.kbm)) {
-      if (p.key) this.body.appendChild(el('kbd', '', p.text));
-      else this.body.appendChild(document.createTextNode(p.text));
-    }
   }
 }

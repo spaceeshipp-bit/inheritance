@@ -1,7 +1,8 @@
 // The practice round's checklist (shared/practice.ts): each step, ticked as the
 // server sees you do it, with a hint for the next one; a final line when done.
 import { PRACTICE, type PracticeRole } from '../../../shared/practice.js';
-import { el, setText } from '../util.js';
+import { el } from '../util.js';
+import { say } from './keycaps.js';
 
 export class PracticeList {
   readonly root = el('div', 'practice-list');
@@ -28,7 +29,7 @@ export class PracticeList {
     const d = new Set(done);
     for (const [id, li] of this.items) li.classList.toggle('done', d.has(id));
     const next = PRACTICE[this.role].steps.find((s) => !d.has(s.id));
-    setText(this.hint, all || !next ? 'All done. The will is about to be read: stay for the fireworks.' : next.hint);
+    say(this.hint, all || !next ? 'All done. The will is about to be read: stay for the fireworks.' : next.hint);
     this.root.classList.toggle('complete', all || !next);
   }
 }

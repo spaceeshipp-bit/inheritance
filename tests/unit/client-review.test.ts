@@ -11,6 +11,8 @@ import type { ServerMsg } from '../../shared/protocol.js';
 import type { MatchOptions, PlayerInfo } from '../../shared/types.js';
 import { mapWords } from '../../client/src/hud/mapwords.js';
 import { reasonText } from '../../client/src/hud/reading.js';
+import { plain } from '../../client/src/hud/keycaps.js';
+import { key } from '../../shared/controls.js';
 import { REJECT_REASONS, rejectText } from '../../client/src/hud/rejects.js';
 import { lobbyStartNote } from '../../client/src/hud/screens.js';
 import { Input, isTextEntry, type Action } from '../../client/src/input.js';
@@ -128,11 +130,11 @@ describe('rejected will changes (review 12)', () => {
     }
     expect(lines.size).toBe(REJECT_REASONS.length);
   });
-  it('an unknown code gets the generic line; a controller is told its button', () => {
+  it('an unknown code gets the generic line; the parchment is named as a control (controls.test.ts draws it)', () => {
     expect(rejectText('something-new')).toBe(rejectText('rejected'));
     expect(rejectText('constructor')).toBe(rejectText('rejected'));
-    expect(rejectText('needs-parchment')).toContain('Tab');
-    expect(rejectText('needs-parchment', true)).toContain('View');
+    expect(rejectText('needs-parchment')).toContain(key('parchment'));
+    expect(plain(rejectText('needs-parchment'))).toContain('(Tab)');
   });
 });
 

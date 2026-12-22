@@ -62,7 +62,11 @@ address. Fixing both needs a TURN relay (not set up yet; see "Known deviations")
 
 ## Controls
 
-Press **H** in game for the full list. Gamepads follow the design doc's controller layout.
+Press **H** in game for the full list. These are the keys the game starts with: change any of them,
+mouse buttons and push-to-talk included, under **Settings > Change the keys**. A key does one thing at a
+time, so giving it to something else swaps the two, and every prompt in the game follows (named as your
+own keyboard layout prints them). Controllers use the design doc's fixed layout; the prompts show each
+button by its place on the pad.
 
 | | Cousin | Grandma |
 | --- | --- | --- |
@@ -72,7 +76,7 @@ Press **H** in game for the full list. Gamepads follow the design doc's controll
 | Talk | Voice (open mic; push-to-talk in settings, default B), Left Alt whisper, Q quick-chat wheel, T tattle wheel, Enter typed chat | Voice, V quick-chat wheel, Enter typed chat |
 | Gestures and dances | Z gesture wheel, X dance wheel (hold, pick, release; or the number keys) | Z gesture wheel, X dance wheel |
 
-If Grandma's connection drops, cousins see a prompt: press **J** (View on a pad) to take over as Grandma.
+If Grandma's connection drops, cousins see a prompt: press **J** (the left menu button on a pad) to take over as Grandma.
 
 ## Testing
 
@@ -80,11 +84,13 @@ If Grandma's connection drops, cousins see a prompt: press **J** (View on a pad)
 npm run typecheck
 npm test                     # unit and rule tests (Vitest), including a real server
 npm run e2e                  # every end-to-end suite in real Chromium, one client build shared
-npm run e2e -- match voice   # only some: match, voice, lobby-voice
+npm run e2e -- match voice   # only some: match, voice, lobby-voice, fullmatch, controls, reconnect
 ```
 
 The suites: `match` plays a whole match in two real browsers, `voice` checks the voice mesh and
-the hearing rules on real audio, `lobby-voice` puts three players in one real lobby. They need
+the hearing rules on real audio, `lobby-voice` puts three players in one real lobby, `fullmatch` plays
+Tea, Dinner and the Storm with lively bots, `controls` plays both roles on a pretend controller, pulls its
+plug and changes the keys, and `reconnect` reloads and loses players mid-visit. They need
 Playwright's Chromium (`npx playwright install chromium`), pick free ports in 40000-49999, and
 take a while (software WebGL is slow): run them on an otherwise idle machine. CI runs the unit
 tests and build on every push, and the e2e suites on pull requests or on demand.
@@ -108,7 +114,7 @@ the will with What Nana Saw (replays of her view beside the truth) and her reaso
 curtain call, the family vote, moments, bots for either role, proximity voice with Grandma's hearing,
 rejoining, Grandma's lie-down and take-over, settings.
 
-Not yet: practice rounds against bots, Steam features (see docs/STEAM.md), public quick-play,
+Not yet: changing a controller's buttons, Steam features (see docs/STEAM.md), public quick-play,
 block/report/vote-kick, final art and animation (stand-ins until the owner approves a style; the
 dev-only page `/lookdev.html` renders candidate art directions on the real scene).
 

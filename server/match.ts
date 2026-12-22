@@ -12,6 +12,7 @@ import {
   PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
   SPECTACLES, STORM, TICK_HZ, VISITS, VOICE, VOTE_TIME, WILL, WISH, INPUT, PROTOCOL_VERSION, DINNER, ASH, PLAY_DEAD, COFFIN, TANNOY,
 } from '../shared/constants.js';
+import { key } from '../shared/controls.js';
 import { HEIRLOOM_VARIANTS, MAP_IDS, groundHeight, mapById, type MapDef, type MapId } from '../shared/map.js';
 import { createBody, forwardOf, integrateBody, wrapAngle, yawToward, type BodyShape, type MoveBody } from '../shared/movement.js';
 import type { AshPrint, GameEvent, GrandmaAction, InputMsg, ServerMsg, ClientMsg } from '../shared/protocol.js';
@@ -895,7 +896,7 @@ export class Match {
     }
     if (this.playingDead && a.a !== 'play-dead' && a.a !== 'pin' && !(a.a === 'parchment' && !a.open)) {
       if (willAction) this.emit(id, { e: 'will-rejected', target: a.target, reason: 'not-now' });
-      this.emit(id, { e: 'toast', text: "You're dead, dear. Press G to get up first." });
+      this.emit(id, { e: 'toast', text: `You're dead, dear. Press ${key('playDead')} to get up first.` });
       return;
     }
     switch (a.a) {
@@ -1077,7 +1078,7 @@ export class Match {
         c.state = 'sleeping';
         c.ragdollT = 0;
         this.pause = { since: this.time, until: this.time + DISCONNECT.grandmaLieDown };
-        this.emitAll({ e: 'toast', text: `Nana is having a lie-down. A willing cousin can take over (press J) in a moment.` });
+        this.emitAll({ e: 'toast', text: `Nana is having a lie-down. A willing cousin can take over (press ${key('takeover')}) in a moment.` });
       } else if (!live) {
         c.state = 'sleeping';
       }
@@ -1670,7 +1671,7 @@ export class Match {
       const who = this.perceive(c.body.pos);
       const idx = this.log.add({ t: this.time, kind: 'steal', by: c.id, item: it.id, owner: victim.id, pos, seen: who.identifiable, sharp: who.sharp });
       this.addCrime('steal', c.id, pos, idx);
-      this.emit(c.id, { e: 'toast', text: `You pinched ${victim.name}'s ${this.nameOf(it.id).toLowerCase()}! Hold G to plant it somewhere damning.` });
+      this.emit(c.id, { e: 'toast', text: `You pinched ${victim.name}'s ${this.nameOf(it.id).toLowerCase()}! Hold ${key('plant')} to plant it somewhere damning.` });
       return;
     }
     // 6. The tannoy, if this house has one and you are at it.
@@ -1699,7 +1700,7 @@ export class Match {
     const near = (o: Char) => o !== c && o.role === 'cousin' && this.inReach(c, o.body.pos) && Math.abs(o.body.pos.y - c.body.pos.y) <= 1.2;
     const robbed = [...this.chars.values()].find((o) => near(o));
     if (robbed) return `${robbed.name}'s item is already gone.`;
-    if (g && flatDist(c.body.pos, g.body.pos) <= WISH.deliverRange + 0.5) return 'Bring Nana what she wished for, then press E next to her.';
+    if (g && flatDist(c.body.pos, g.body.pos) <= WISH.deliverRange + 0.5) return `Bring Nana what she wished for, then press ${key('interact')} next to her.`;
     return 'Nothing to take here. Stand right next to a cousin to pinch their item.';
   }
 
@@ -2248,7 +2249,7 @@ export class Match {
       c.knockAt = this.time + 1;
       this.log.add({ t: this.time, kind: 'buried', by, victim: c.id, coffin: cf.name });
       this.emitAll({ e: 'buried', id: c.id, pos: v3(c.body.pos) });
-      this.emit(c.id, { e: 'toast', text: `The lid slams shut. You are in ${cf.name}. Press E to knock.` });
+      this.emit(c.id, { e: 'toast', text: `The lid slams shut. You are in ${cf.name}. Press ${key('interact')} to knock.` });
       return;
     }
   }

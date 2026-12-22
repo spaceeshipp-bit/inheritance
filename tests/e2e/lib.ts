@@ -148,6 +148,22 @@ function installRecorder(): void {
   window.WebSocket = Recording as typeof WebSocket;
 }
 
+/**
+ * A pretend controller (standard mapping), read by the game through the real
+ * Gamepad API. `__pad` works it: buttons, sticks, and pulling the plug.
+ */
+function installPad(): void {
+  const blank = () => ({ pressed: false, touched: false, value: 0 });
+  const pad = { connected: true, mapping: 'standard', index: 0, id: 'Pretend controller', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, blank) };
+  let plugged = false;
+  navigator.getGamepads = () => (plugged ? [pad] : [null, null, null, null]) as unknown as (Gamepad | null)[];
+  (window as unknown as { __pad: unknown }).__pad = {
+    plug: (on: boolean) => { plugged = on; pad.buttons = pad.buttons.map(blank); pad.axes = [0, 0, 0, 0]; },
+    button: (i: number, on: boolean) => { pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; },
+    axes: (a: number[]) => { pad.axes = a; },
+  };
+}
+
 /** Where a walk is going: the waypoints left, the goal, and how close counts as there. */
 interface Steer { pts: { x: number; z: number }[]; goal: { x: number; z: number }; within: number; run: boolean }
 
@@ -234,6 +250,8 @@ function installSteer(opts: { scale: number; speed: { run: number; walk: number;
 
 // ───────────────────────── a player (one browser page) ─────────────────────────
 
+interface PadWindow { __pad: { plug(on: boolean): void; button(i: number, on: boolean): void; axes(a: number[]): void } }
+
 interface InhWindow {
   __inh: {
     state: {
@@ -259,7 +277,8 @@ export class Player {
    * Open a page. Tests render at the low graphics preset (?gfx=low): this
    * container has no GPU, and software WebGL at full resolution runs at ~2 fps.
    */
-  static async open(browser: Browser, url: string, name: string, tag: string, viewport = { width: 1280, height: 720 }): Promise<Player> {
+  static async open(browser: Browser, url: string, name: string, tag: string, opts: { viewport?: { width: number; height: number }; pad?: boolean } = {}): Promise<Player> {
+    const viewport = opts.viewport ?? { width: 1280, height: 720 };
     const ctx = await browser.newContext({ viewport });
     // tsx (esbuild keepNames) can wrap functions in __name(...); give the page a no-op.
     await ctx.addInitScript({ content: 'window.__name = window.__name || ((f) => f);' });
@@ -268,6 +287,7 @@ export class Player {
       scale: Number(process.env.E2E_SCALE ?? 0.12), tickHz: TICK_HZ,
       speed: { run: COUSIN.runSpeed, walk: COUSIN.walkSpeed, sneak: COUSIN.sneakSpeed },
     });
+    if (opts.pad) await ctx.addInitScript(installPad);
     const page = await ctx.newPage();
     const p = new Player(name, ctx, page, tag);
     page.on('pageerror', (e) => p.errors.push(e.message));
@@ -376,6 +396,21 @@ export class Player {
     await this.page.mouse.down({ button });
     await sleep(holdMs);
     await this.page.mouse.up({ button });
+  }
+
+  // The pretend controller (opened with `pad`).
+  async plugPad(on: boolean): Promise<void> { await this.page.evaluate((v) => (window as unknown as PadWindow).__pad.plug(v), on); }
+  async padButton(i: number, on: boolean): Promise<void> { await this.page.evaluate(([b, v]) => (window as unknown as PadWindow).__pad.button(b as number, v as boolean), [i, on]); }
+  async padAxes(lx: number, ly: number, rx = 0, ry = 0): Promise<void> { await this.page.evaluate((a) => (window as unknown as PadWindow).__pad.axes(a), [lx, ly, rx, ry]); }
+  /** Press and let go, each held long enough for a frame to see it (the pad is polled, so a shorter tap is no tap). */
+  async padTap(i: number): Promise<void> {
+    await this.padButton(i, true);
+    await this.frames(2);
+    await this.padButton(i, false);
+    await this.frames(2);
+  }
+  async frames(n: number): Promise<void> {
+    await this.page.evaluate((k) => new Promise<void>((done) => { const f = (left: number): void => { if (left <= 0) done(); else requestAnimationFrame(() => f(left - 1)); }; f(k); }), n);
   }
 
   /** Hold-Q quick-chat wheel and pick line `n` (1-8) with the number key. */
