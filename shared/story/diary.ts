@@ -100,7 +100,7 @@ const NOTES_GOOD: readonly string[] = [
   '{score} out of 100. Wrong in nearly every particular and right about nearly all of them. J. Pettigrew, solicitor',
   '{score} out of 100. I asked her how. She said “Pardon?” J. Pettigrew, solicitor',
   '{score} out of 100. I shall be paying my own mother a visit. J. Pettigrew, solicitor',
-  'Judgement: {score} out of 100. She got there by several wrong roads, but she got there. J. Pettigrew, solicitor',
+  '{score} out of 100. She got there by several wrong roads, but she got there. J. Pettigrew, solicitor',
 ];
 
 /** What she takes each rude gesture for, at the distance she sees it from, and what it was. */
@@ -503,6 +503,6 @@ export function writeDiary(input: StoryInput): DiaryPage {
     opening: f.usurper ? pen.line(NEW_NANA) : pen.line(OPENINGS[input.map] ?? OPENINGS.manor),
     entries,
     closing: pen.line(CLOSINGS),
-    footnote: `${wrongs ? `Mistaken about ${wrongs === entries.length ? 'all of them' : plural(wrongs, 'cousin')}. ` : ''}${pen.line(spotless ? NOTES_NONE : notes, { score: input.grandmaScore })}`,
+    footnote: `${wrongs ? `Mistaken about ${wrongs === entries.length ? 'all of them' : plural(wrongs, 'cousin')}${!spotless && notes === NOTES_GOOD ? ', and still ' : '. '}` : ''}${pen.line(spotless ? NOTES_NONE : notes, { score: input.grandmaScore })}`,
   });
 }

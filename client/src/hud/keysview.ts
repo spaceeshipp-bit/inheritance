@@ -7,7 +7,7 @@ import { CONTROLS, labels, rebind, refuseKey, type Bindings } from '../controls.
 import { el, setText } from '../util.js';
 
 /** Where the three lists of the key settings start. */
-const GROUPS = [['both', 'Everyone'], ['cousin', 'As a cousin'], ['grandma', 'As Grandma']] as const;
+const GROUPS = [['both', 'Everyone'], ['cousin', 'As a cousin'], ['grandma', 'As Grandma'], ['pages', 'The pages at the end']] as const;
 
 const names = (ids: ControlId[]): string => ids.map((id) => CONTROLS[id].name.replace(' (hold)', '')).join(' and ');
 
@@ -59,8 +59,10 @@ export class KeyPicker {
   /** The three lists of every control. */
   lists(): HTMLElement {
     const cols = el('div', 'keys-cols');
+    let col: HTMLElement = el('div', 'keys-col');
     for (const [scope, title] of GROUPS) {
-      const col = el('div', 'keys-col');
+      // (The short last list goes under the first.)
+      col = scope === 'pages' ? cols.firstElementChild as HTMLElement : el('div', 'keys-col');
       col.appendChild(el('div', 'set-section', title));
       for (const id of CONTROL_IDS) {
         const c = CONTROLS[id];
@@ -69,7 +71,7 @@ export class KeyPicker {
         row.append(el('span', 'set-label', c.name), this.button(id));
         col.appendChild(row);
       }
-      cols.appendChild(col);
+      if (!col.parentElement) cols.appendChild(col);
     }
     return cols;
   }
@@ -142,7 +144,7 @@ export class KeyPicker {
       e.setAttribute('aria-label', on ? `${CONTROLS[id].name}: press a key` : `${CONTROLS[id].name}: ${name}. Change`);
     }
     const t = this.taking && !this.message
-      ? `${CONTROLS[this.taking.id].name}: press a key or mouse button${CONTROLS[this.taking.id].tap ? ', or turn the wheel' : ''}. Click its button again for the left mouse button; Esc cancels, Backspace clears.`
+      ? `${CONTROLS[this.taking.id].name}: press a key${CONTROLS[this.taking.id].scope === 'pages' ? '.' : ` or mouse button${CONTROLS[this.taking.id].tap ? ', or turn the wheel' : ''}. Click its button again for the left mouse button;`} Esc cancels, Backspace clears.`
       : this.message;
     for (const n of this.notes) {
       setText(n, t);

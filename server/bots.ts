@@ -473,7 +473,8 @@ export class CousinBot implements Bot {
     const top = Math.max(...m.cousinIds.map((id) => m.will.shares[id] ?? 0));
     const about = [...this.grudges].reverse().find((id) => m.cousinIds.includes(id)) ?? m.cousinIds.find((id) => id !== this.id && (m.will.shares[id] ?? 0) === top) ?? null;
     const broken = [...m.props.values()].find((p) => p.kind === 'heirloom' && p.broken);
-    const line = announcement(this.trng, about ? printName(m.nameOf(about)) : null, broken ? m.nameOf(broken.id) : null);
+    const line = announcement(this.trng, about ? printName(m.nameOf(about)) : null, broken ? m.nameOf(broken.id) : null,
+      m.log.events.flatMap((e) => (e.kind === 'tannoy' ? [e.text] : [])));
     return { k: 'tannoy', until: m.time + 25, line, sayAt: null };
   }
 

@@ -41,7 +41,7 @@ import { panelRects, type HudFrame, type Rect } from './types.js';
 import { Wheel, type WheelKind } from './wheel.js';
 import { PracticeList, markPractised } from './practicelist.js';
 
-type Overlay = { root: HTMLElement; frame(s: GameState, now: number, t: number): void; dispose?(): void };
+type Overlay = { root: HTMLElement; frame(s: GameState, now: number, t: number): void };
 
 /** Words a cousin sees float up over a smash this close (m). */
 const CRASH_FLOAT_RANGE = 16;
@@ -165,7 +165,7 @@ export class Hud {
     this.coach = new Coach(m.role);
     (this.cousinHud ?? this.grandmaHud)?.leftCol.appendChild(this.coach.root);
     this.help.innerHTML = '';
-    this.help.append(saying('div', 'pref-title', `Controls (${key('help')} to close)`), controlsList(m.role),
+    this.help.append(saying('div', 'pref-title', `Controls (${key('help')} to close)`), controlsList(m.role, true),
       el('div', 'help-keys muted', 'Esc: settings (press it twice while the mouse is captured). Change the keys there.'));
     this.prevShoveCd = 0;
     this.prevParchment = false;
@@ -194,6 +194,9 @@ export class Hud {
 
   /** Hide every in-match element (title/lobby screens). */
   setVisible(on: boolean): void { show(this.hudRoot, on); show(this.overlayRoot, on); }
+
+  /** A key or button on the pages a match ends on. */
+  evening(a: 'pagePrev' | 'pageNext' | 'savePaper' | 'enough'): void { if (this.overlay instanceof EveningScreen) this.overlay.act(a); }
 
   toggleHelp(): void { show(this.help, this.help.style.display === 'none'); }
 
@@ -414,7 +417,6 @@ export class Hud {
     if (key === this.overlayKey) return;
     if (o) this.toasts.clear();
     this.overlay?.root.remove();
-    this.overlay?.dispose?.();
     this.overlay = o;
     this.overlayKey = key;
     if (o) this.overlayRoot.appendChild(o.root);
@@ -434,7 +436,7 @@ export class Hud {
       case 'intermission': this.wantOverlay(`int-${s.visit}`, () => new Intermission(s)); break;
       case 'reading': if (reading) this.wantOverlay('reading', () => new ReadingScreen(s, reading)); break;
       case 'vote': this.wantOverlay('vote', () => new VoteScreen(s, (id) => this.onVote(id))); break;
-      case 'results': if (results) this.wantOverlay('results', () => new EveningScreen(s, results, (q, a) => this.onSurvey(q, a), () => this.onRead(), () => this.settingsPanel.isOpen)); break;
+      case 'results': if (results) this.wantOverlay('results', () => new EveningScreen(s, results, (q, a) => this.onSurvey(q, a), () => this.onRead())); break;
       default: this.setOverlay(null, ''); break;
     }
   }

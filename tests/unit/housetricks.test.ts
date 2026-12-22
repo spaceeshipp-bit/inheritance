@@ -121,6 +121,15 @@ describe('what the bots say on the tannoy', () => {
     for (let k = 0; k < 200; k++) expect(announcement(roll, k % 3 ? 'Gus' : null, k % 2 ? 'clock' : null)).not.toMatch(/[{}]|undefined/);
   });
 
+  it('is never the same joke twice in a match, even about somebody else', () => {
+    let i = 0;
+    const roll = (): number => ((i++ * 0.37) % 1);
+    const said: string[] = [], names = ['Gus', 'Zoë', 'An'];
+    for (let k = 0; k < 20; k++) said.push(announcement(roll, names[k % 3], k > 9 ? 'clock' : null, said));
+    const jokes = said.map((s) => names.reduce((t, n) => t.replace(new RegExp(`(?<![\\p{L}])${n}(?![\\p{L}])`, 'gu'), '#'), s));
+    expect(new Set(jokes).size).toBe(said.length);
+  });
+
   it('a name counts only as a name', () => {
     expect(mentions('An aunt and Andy.', 'An')).toBe(true);
     expect(mentions('and Andy', 'An')).toBe(false);

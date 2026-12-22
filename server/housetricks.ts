@@ -144,9 +144,25 @@ const NOBODY: readonly string[] = [
   'Would all the grandchildren who really mean it please raise a hand. Thank you. As we thought.',
 ];
 
-/** Something for a bot to announce: about a relative more often than not. `roll` is the bot's own dice. */
-export function announcement(roll: () => number, about: string | null, broken: string | null): string {
-  const one = (xs: readonly string[]): string => xs[Math.floor(roll() * xs.length)];
+/** Was this line said, whoever it was about? */
+function wasSaid(line: string, said: readonly string[]): boolean {
+  const parts = line.split(/\{[nx]\}/);
+  return said.some((t) => {
+    let at = 0;
+    return parts.every((p) => { const i = t.indexOf(p, at); at = i + p.length; return i >= 0; });
+  });
+}
+
+/**
+ * Something for a bot to announce: about a relative more often than not, and nothing the house has heard today
+ * (`said`) while there is anything new to say. `roll` is the bot's own dice.
+ */
+export function announcement(roll: () => number, about: string | null, broken: string | null, said: readonly string[] = []): string {
+  const one = (xs: readonly string[]): string => {
+    const fresh = xs.filter((x) => !wasSaid(x, said));
+    const from = fresh.length ? fresh : xs;
+    return from[Math.floor(roll() * from.length)];
+  };
   if (about && roll() < 0.6) {
     const line = broken && roll() < 0.4 ? one(BROKEN) : one(ABOUT);
     return line.replace(/\{(n|x)\}/g, (_, k: string) => (k === 'n' ? about : broken ?? ''));

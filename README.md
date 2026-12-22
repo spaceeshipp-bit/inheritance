@@ -112,6 +112,10 @@ button by its place on the pad.
 | Talk | Voice (open mic; push-to-talk in settings, default B), Left Alt whisper, Q quick-chat wheel, T tattle wheel, Enter typed chat | Voice, V quick-chat wheel, Enter typed chat |
 | Gestures and dances | Z gesture wheel, X dance wheel (hold, pick, release; or the number keys) | Z gesture wheel, X dance wheel |
 
+On the pages a match ends on, for everyone: the left and right arrows turn them (the bumpers on a pad), S saves the
+front page (left face button), E says you have seen enough (bottom face button). These have a list of their own in the
+settings: they are only live on those pages, so they can share a key with walking or shoving.
+
 If Grandma's connection drops, cousins see a prompt: press **J** (the left menu button on a pad) to take over as Grandma.
 
 ## Testing

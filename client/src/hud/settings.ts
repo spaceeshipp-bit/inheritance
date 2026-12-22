@@ -140,7 +140,7 @@ export class SettingsPanel {
     back.addEventListener('click', () => this.turnTo('main'));
     keysFoot.append(this.keys.note(), resetKeys, back);
     this.pages.keys.append(
-      el('div', 'set-note', 'A key belongs to one thing at a time: giving it to another swaps the two. The arrow keys, right Shift, Ctrl and the number pad\'s Enter also work while nothing else uses them. A controller\'s buttons are fixed; the controls card shows them.'),
+      el('div', 'set-note', 'A key belongs to one thing at a time: giving it to another swaps the two (the pages at the end can share one with play). The arrow keys, right Shift, Ctrl and the number pad\'s Enter also work while nothing else uses them. A controller\'s buttons are fixed; the controls card shows them.'),
       this.keys.lists(), keysFoot,
     );
     this.card.append(head, this.pages.main, this.pages.keys);

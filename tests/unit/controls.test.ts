@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CONTROL_IDS, key, splitKeys, type ControlId } from '../../shared/controls.js';
 import { PRACTICE } from '../../shared/practice.js';
 import type { Role } from '../../shared/types.js';
-import { CONTROLS, DEFAULT_KEYS, Labels, PAD, controlsFor, keyMap, labels, padMap, rebind, refuseKey, sanitizeKeys, type Bindings } from '../../client/src/controls.js';
+import { CONTROLS, DEFAULT_KEYS, Labels, PAD, PAGE_CONTROLS, PAGE_PAD, controlsFor, keyMap, labels, padMap, rebind, refuseKey, sanitizeKeys, type Bindings } from '../../client/src/controls.js';
 import { PAD_NAMES, plain } from '../../client/src/hud/keycaps.js';
 import { Input, type Action } from '../../client/src/input.js';
 import { DEFAULT_SETTINGS, sanitize } from '../../client/src/settings.js';
@@ -16,7 +16,9 @@ import { place } from './scenario.js';
 const ROLES: Role[] = ['cousin', 'grandma'];
 /** No player has one key doing two things. */
 function clashFree(k: Bindings): boolean {
-  return ROLES.every((r) => { const used = controlsFor(r).map((c) => k[c.id]).filter(Boolean); return new Set(used).size === used.length; });
+  // (The pages at the end have their own, with what works on every screen.)
+  const pages = [...PAGE_CONTROLS, CONTROLS.talk, CONTROLS.help, CONTROLS.takeover];
+  return [...ROLES.map(controlsFor), pages].every((l) => { const used = l.map((c) => k[c.id]).filter(Boolean); return new Set(used).size === used.length; });
 }
 
 describe('binding keys', () => {
@@ -57,6 +59,19 @@ describe('binding keys', () => {
     const w = rebind(DEFAULT_KEYS, 'lockNext', 'KeyV');
     expect(w.unset).toEqual(['quick']);
     expect(clashFree(r.keys) && clashFree(w.keys)).toBe(true);
+  });
+
+  it('the pages at the end may share a key with play, but not with what works on every screen', () => {
+    expect(DEFAULT_KEYS.savePaper).toBe(DEFAULT_KEYS.back);
+    expect(rebind(DEFAULT_KEYS, 'shove', 'KeyS').keys.savePaper).toBe('KeyS');
+    const t = rebind(DEFAULT_KEYS, 'talk', 'KeyS');
+    expect(t.keys).toMatchObject({ talk: 'KeyS', back: 'KeyB', savePaper: 'KeyB' });
+    expect(rebind(DEFAULT_KEYS, 'enough', 'KeyH').keys).toMatchObject({ enough: 'KeyH', help: '' }); // E is pinching and blessing
+    expect(refuseKey('enough', 'Mouse0')).not.toBeNull(); // every click there would be one
+    expect(refuseKey('pageNext', 'WheelDown')).not.toBeNull(); // the figures scroll
+    // Keys saved before there were any pages.
+    const { pagePrev: _a, pageNext: _b, savePaper: _c, enough: _d, ...old } = rebind(DEFAULT_KEYS, 'talk', 'ArrowRight').keys;
+    expect(sanitizeKeys(old)).toMatchObject({ talk: 'ArrowRight', pageNext: '', pagePrev: 'ArrowLeft' });
   });
 
   it('clears a key, and refuses the ones a browser or the menus need', () => {
@@ -236,6 +251,34 @@ describe('the input works the bound controls', () => {
     r.key('ArrowUp');
     expect(r.input.build()).toMatchObject({ move: { x: 0, z: 0 }, shove: true });
     expect(keyMap(DEFAULT_KEYS, 'cousin').get('ControlLeft')).toBe('sneak');
+  });
+
+  it('the pages at the end have their own keys and buttons, and only while they are up', () => {
+    const r = rig('cousin', rebind(DEFAULT_KEYS, 'pageNext', 'KeyF').keys);
+    const p = pad();
+    pads = [p];
+    r.input.active = false;
+    const pressAll = (): void => {
+      for (const c of ['ArrowLeft', 'ArrowRight', 'KeyF', 'KeyS', 'KeyE']) r.key(c);
+      for (const i of PAGE_PAD.keys()) { p.buttons[i] = { pressed: true, value: 1 }; r.input.frame(0.016); p.buttons[i] = { pressed: false, value: 0 }; r.input.frame(0.016); }
+    };
+    pressAll();
+    expect(r.log, 'the vote').toEqual([]);
+    r.input.pagesOpen = true;
+    pressAll();
+    expect(r.log.filter((a) => !a.startsWith('-'))).toEqual(['pagePrev', 'pageNext', 'savePaper', 'enough', 'pagePrev', 'pageNext', 'savePaper', 'enough']);
+    r.log.length = 0;
+    // Behind the settings, or as the browser's own shortcut, they do nothing.
+    Input.blocked = true; r.key('KeyS'); Input.blocked = false;
+    win.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyS', key: 's', ctrlKey: true }));
+    expect(r.log).toEqual([]);
+    r.key('KeyH');
+    expect(r.log).toEqual(['help']);
+    const l = new Labels();
+    expect(l.caps('turn')).toEqual([{ key: '\u2190' }, { key: '\u2192' }]);
+    l.set({ device: 'pad' });
+    expect(l.caps('turn')).toEqual([{ pad: 'bumpers' }]);
+    expect(l.caps('enough')).toEqual([{ pad: 'south' }]);
   });
 
   it('the wheel is a press of whatever it is bound to', () => {

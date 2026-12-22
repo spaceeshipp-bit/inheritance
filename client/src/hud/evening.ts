@@ -8,6 +8,8 @@
 // text: textContent here, fillText on the newspaper's canvas.
 import type { DiaryPage, FinalResult, FrontPage } from '../../../shared/types.js';
 import type { SurveyAnswer, SurveyQuestion } from '../../../shared/protocol.js';
+import { key } from '../../../shared/controls.js';
+import { say, saying } from './keycaps.js';
 import type { GameState } from '../state.js';
 import { el, setText, show } from '../util.js';
 import { swatch } from './ident.js';
@@ -163,9 +165,6 @@ class PaperView {
 }
 
 const NAMES: Record<EveningPage, string> = { diary: "Nana's diary", paper: 'The front page', figures: 'The figures' };
-/** Standard gamepad buttons: A, X, the shoulders and the D-pad. */
-const PAD = { A: 0, X: 2, LB: 4, RB: 5, LEFT: 14, RIGHT: 15 } as const;
-
 export class EveningScreen {
   readonly root = el('div', 'evening');
   private has: EveningPage[];
@@ -174,18 +173,16 @@ export class EveningScreen {
   private diary: DiaryView | null = null;
   private paper: PaperView | null = null;
   private timer = el('div', 'evening-timer');
-  private saveBtn = el('button', 'btn small evening-save', 'Save the page');
-  private doneBtn = el('button', 'btn small', 'I have seen enough');
+  private saveBtn = el('button', 'btn small evening-save');
+  private doneBtn = el('button', 'btn small');
   private page: EveningPage;
   /** They have turned a page themselves: no more turning it for them. */
   private turned = false;
   private startedAt = 0;
   private total = 0;
   private shownAt = new Map<EveningPage, number>();
-  private pad: boolean[] = [];
-  private onKey = (e: KeyboardEvent): void => this.key(e);
 
-  constructor(s: GameState, r: FinalResult, onSurvey: (q: SurveyQuestion, a: SurveyAnswer) => void, onRead: () => void, private blocked: () => boolean = () => false) {
+  constructor(s: GameState, r: FinalResult, onSurvey: (q: SurveyQuestion, a: SurveyAnswer) => void, onRead: () => void) {
     if (r.diary) { this.diary = new DiaryView(s, r.diary); this.views.diary = this.diary.root; }
     if (r.paper) { this.paper = new PaperView(s, r.paper); this.views.paper = this.paper.root; }
     this.views.figures = new ResultsScreen(s, r, onSurvey).root;
@@ -202,27 +199,27 @@ export class EveningScreen {
       this.tabs.set(p, b);
       tabs.appendChild(b);
     }
+    say(this.saveBtn, `${key('savePaper')} Save the page`);
+    say(this.doneBtn, `${key('enough')} I have seen enough`);
     this.saveBtn.type = this.doneBtn.type = 'button';
     this.saveBtn.addEventListener('click', () => void this.save());
-    this.doneBtn.addEventListener('click', () => { onRead(); this.doneBtn.disabled = true; setText(this.doneBtn, 'Waiting for the others'); });
+    this.doneBtn.addEventListener('click', () => { onRead(); this.doneBtn.disabled = true; say(this.doneBtn, 'Waiting for the others'); });
     const right = el('div', 'evening-right');
     right.append(this.saveBtn, this.doneBtn);
-    bar.append(this.timer, tabs, right);
+    const left = el('div', 'evening-left');
+    left.append(this.timer, saying('span', 'evening-turn', `${key('turn')} turns the page`));
+    bar.append(left, tabs, right);
     const body = el('div', 'evening-body');
     for (const p of this.has) body.appendChild(this.views[p] as HTMLElement);
     this.root.append(bar, body);
     this.open(this.page);
-    window.addEventListener('keydown', this.onKey);
   }
-
-  /** The screen is coming down. */
-  dispose(): void { window.removeEventListener('keydown', this.onKey); }
 
   private async save(): Promise<void> {
     if (!this.paper) return;
     this.saveBtn.disabled = true;
     const ok = await this.paper.save().catch(() => false);
-    setText(this.saveBtn, ok ? 'Saved' : 'Could not save it');
+    say(this.saveBtn, ok ? 'Saved' : 'Could not save it');
     this.saveBtn.disabled = false;
   }
 
@@ -240,35 +237,18 @@ export class EveningScreen {
   private turnTo(p: EveningPage): void { this.turned = true; this.open(p); }
   private step(by: number): void { this.turnTo(this.has[(this.has.indexOf(this.page) + by + this.has.length) % this.has.length]); }
 
-  private key(e: KeyboardEvent): void {
-    const t = e.target;
-    if (this.blocked() || e.ctrlKey || e.metaKey || e.altKey || (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
-    if (e.code === 'ArrowRight') this.step(1);
-    else if (e.code === 'ArrowLeft') this.step(-1);
-    else if (e.code === 'KeyS' && this.page === 'paper' && !e.repeat) void this.save();
-    else return;
-    e.preventDefault();
-  }
-
-  /** Shoulders or D-pad turn the page, X saves the paper, A presses whatever has the focus. */
-  private pollPad(): void {
-    const gp = typeof navigator.getGamepads === 'function' ? [...navigator.getGamepads()].find((p) => p?.connected) : null;
-    const now = gp ? gp.buttons.map((b) => b.pressed) : [];
-    const hit = (i: number): boolean => !!now[i] && !this.pad[i];
-    if (!this.blocked()) {
-      if (hit(PAD.RB) || hit(PAD.RIGHT)) this.step(1);
-      else if (hit(PAD.LB) || hit(PAD.LEFT)) this.step(-1);
-      else if (hit(PAD.X) && this.page === 'paper') void this.save();
-      else if (hit(PAD.A) && document.activeElement instanceof HTMLButtonElement && this.root.contains(document.activeElement)) document.activeElement.click();
-    }
-    this.pad = now;
+  /** A key or a controller's button (controls.ts has which). */
+  act(a: 'pagePrev' | 'pageNext' | 'savePaper' | 'enough'): void {
+    if (a === 'pageNext') this.step(1);
+    else if (a === 'pagePrev') this.step(-1);
+    else if (a === 'enough') this.doneBtn.click();
+    else if (this.page === 'paper' && !this.saveBtn.disabled) void this.save();
   }
 
   frame(s: GameState, now: number): void {
     const at = performance.now() / 1000;
     if (!this.startedAt) { this.startedAt = at; this.total = Math.max(1, s.phaseEndsAt - now); }
     const t = at - this.startedAt;
-    this.pollPad();
     if (!this.turned) { const p = pageAt(t, this.total, this.has); if (p !== this.page) this.open(p); }
     if (!this.shownAt.has(this.page)) this.shownAt.set(this.page, at);
     const calm = document.body.classList.contains('reduced-motion');

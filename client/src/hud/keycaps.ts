@@ -15,7 +15,7 @@ export const PAD_NAMES: Record<PadGlyph, string> = {
   south: 'bottom face button', east: 'right face button', west: 'left face button', north: 'top face button',
   lb: 'left bumper', rb: 'right bumper', lt: 'left trigger', rt: 'right trigger',
   menuL: 'left menu button', menuR: 'right menu button', l3: 'left stick, pressed', r3: 'right stick, pressed',
-  up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right', leftright: 'D-pad left or right',
+  up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right', leftright: 'D-pad left or right', bumpers: 'left or right bumper',
   ls: 'left stick', rs: 'right stick',
 };
 
@@ -43,7 +43,7 @@ const menu = (right: boolean): string => svg(`<path d="M2 9Q2 5 6 5H26Q30 5 30 9
 const GLYPHS: Record<PadGlyph, string> = {
   south: face('south'), east: face('east'), west: face('west'), north: face('north'),
   up: dpad('up'), down: dpad('down'), left: dpad('left'), right: dpad('right'), leftright: dpad('left', 'right'),
-  lb: bumper('L'), rb: bumper('R'), lt: trigger('L'), rt: trigger('R'),
+  lb: bumper('L'), rb: bumper('R'), bumpers: bumper('L') + bumper('R'), lt: trigger('L'), rt: trigger('R'),
   l3: stick('L', true), r3: stick('R', true), ls: stick('L', false), rs: stick('R', false),
   menuL: menu(false), menuR: menu(true),
 };
@@ -92,8 +92,8 @@ export function saying<K extends keyof HTMLElementTagNameMap>(tag: K, cls: strin
 /** Listed as one row rather than their parts. */
 const PARTS: ReadonlySet<string> = new Set(['forward', 'back', 'left', 'right', 'lockNext', 'lockPrev']);
 
-/** Every control `role` has, by name with its key, for the controls card and the role card. */
-export function controlsList(role: Role): HTMLElement {
+/** Every control `role` has, by name with its key, for the controls card and (without the pages at the end) the role card. */
+export function controlsList(role: Role, pages = false): HTMLElement {
   const list = el('div', 'keys-list');
   const row = (id: TokenId, name: string): void => {
     const r = el('div', 'keys-row');
@@ -104,6 +104,11 @@ export function controlsList(role: Role): HTMLElement {
   row('look', 'Look round');
   if (role === 'grandma') row('lock', 'Lock a name');
   for (const c of controlsFor(role)) if (!PARTS.has(c.id)) row(c.id, c.name);
+  if (pages) {
+    row('turn', 'Turn the page (at the end)');
+    row('savePaper', 'Save the front page');
+    row('enough', 'Seen enough');
+  }
   return list;
 }
 

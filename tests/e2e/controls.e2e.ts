@@ -9,11 +9,12 @@
 //   will and moves a share with the D-pad, listens, puts her spectacles on;
 //   Bob's controller is unplugged with a wheel open; then he changes his keys in
 //   the settings, and the prompts, the server's own notices and the game follow,
-//   before and after a reload.
+//   before and after a reload. Last, the pages the match ends on: turned, saved
+//   and finished with on both, and with a changed key.
 //
 //   npx tsx tests/e2e/controls.e2e.ts
 import type { ServerHandle } from '../../server/index.js';
-import type { Match } from '../../server/match.js';
+import type { Match, PhaseDurations } from '../../server/match.js';
 import { freePoint } from '../../server/nav.js';
 import { createBody } from '../../shared/movement.js';
 import type { Vec3 } from '../../shared/types.js';
@@ -200,6 +201,48 @@ export async function run(): Promise<Report> {
     await bob.goto(`${base}/?name=Bob&room=${room}`);
     r.check('after a reload he is back in the match', await bob.waitFor('back', async () => (await bob.phase()) === 'visit' && C(bobId).connected, 15000));
     r.check('...with his keys', await bob.waitFor('his keys', async () => (await text(bob, '.cd-ring .cd-key')) === 'G', 5000), await text(bob, '.cd-ring .cd-key'));
+
+    // ── The pages the match ends on ──
+    // (Long enough to try everything: the test server's phases are short.)
+    (match as unknown as { durations: PhaseDurations }).durations = { ...(match as unknown as { durations: PhaseDurations }).durations, results: 240 };
+    await ann.waitFor('the end', async () => { if (match.phase !== 'results') match.phaseEndsAt = match.time; return match.phase === 'results'; }, 30000, 100);
+    r.check('the match ends on its pages', await ann.waitPhase('results', 15000) && await bob.waitPhase('results', 15000));
+    const page = (p: Player): Promise<string> => text(p, '.evening-tab.on');
+    r.check('the diary is up, and says how to turn it on each device', (await page(ann)) === "Nana's diary" && (await text(ann, '.evening-turn')).includes('left or right bumper turns the page') && (await text(bob, '.evening-turn')).startsWith('←→'), `${await text(ann, '.evening-turn')} / ${await text(bob, '.evening-turn')}`);
+    await ann.padTap(B.rb);
+    r.check('the right bumper turns the page', (await page(ann)) === 'The front page');
+    await ann.shot('front-page');
+    const [annSaves] = await Promise.all([ann.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), ann.padTap(B.west)]);
+    r.check('the left face button saves the front page', /\.png$/.test(annSaves?.suggestedFilename() ?? ''), annSaves?.suggestedFilename());
+    await ann.padTap(B.lb);
+    r.check('the left bumper turns it back', (await page(ann)) === "Nana's diary");
+    await open();
+    r.check('the settings have a list for these pages', (await text(bob, '.keys-cols')).includes('The pages at the end'));
+    await keyFor('pageNext').click();
+    await bob.page.mouse.down({ button: 'middle' });
+    await bob.page.mouse.up({ button: 'middle' });
+    r.check('a mouse button will not do there', (await keyFor('pageNext').textContent()) === 'Press a key…');
+    await bob.page.keyboard.press('KeyG'); // Shove, by now, which is no matter here
+    r.check('G may turn the page and still shove', (await keyFor('pageNext').textContent()) === 'G' && (await keyFor('shove').textContent()) === 'G');
+    await bob.shot('keys-pages');
+    await bob.page.locator('.settings-card').getByText('Back', { exact: true }).click();
+    r.check('nothing turned behind the settings', (await page(bob)) === "Nana's diary");
+    await bob.page.locator('.settings-card').getByText('Done', { exact: true }).click();
+    r.check('the page names the new key', (await text(bob, '.evening-turn')).startsWith('←G'), await text(bob, '.evening-turn'));
+    await bob.tap('ArrowRight');
+    r.check('the old key turns nothing', (await page(bob)) === "Nana's diary");
+    await bob.tap('KeyG');
+    r.check('the new one does', (await page(bob)) === 'The front page');
+    await bob.tap('KeyH');
+    r.check('the controls card lists them, over the page', await bob.page.locator('.help-card').isVisible() && (await text(bob, '.help-card')).includes('Save the front page'));
+    await bob.shot('controls-pages');
+    await bob.tap('KeyH');
+    const [bobSaves] = await Promise.all([bob.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bob.tap('KeyS')]);
+    r.check('S saves the front page', /\.png$/.test(bobSaves?.suggestedFilename() ?? ''), bobSaves?.suggestedFilename());
+    await bob.tap('KeyE');
+    r.check('one of them has seen enough: it waits for the other', await bob.waitFor('waiting', async () => (await text(bob, '.evening-right')).includes('Waiting for the others'), 3000, 50) && (await sleep(1500), match.phase === 'results'));
+    await ann.padTap(B.south);
+    r.check('both have: back to the lobby early', await ann.waitPhase('lobby', 6000) && await bob.waitPhase('lobby', 6000));
 
     for (const p of [ann, bob]) {
       r.check(`no page errors (${p.name})`, p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
