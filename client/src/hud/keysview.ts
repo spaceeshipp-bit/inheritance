@@ -142,7 +142,7 @@ export class KeyPicker {
       e.setAttribute('aria-label', on ? `${CONTROLS[id].name}: press a key` : `${CONTROLS[id].name}: ${name}. Change`);
     }
     const t = this.taking && !this.message
-      ? `${CONTROLS[this.taking.id].name}: press a key or mouse button${CONTROLS[this.taking.id].tap ? ', or turn the wheel' : ''}. Click here again for the left button; Esc cancels, Backspace clears.`
+      ? `${CONTROLS[this.taking.id].name}: press a key or mouse button${CONTROLS[this.taking.id].tap ? ', or turn the wheel' : ''}. Click its button again for the left mouse button; Esc cancels, Backspace clears.`
       : this.message;
     for (const n of this.notes) {
       setText(n, t);

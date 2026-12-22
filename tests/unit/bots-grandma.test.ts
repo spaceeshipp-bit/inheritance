@@ -190,8 +190,10 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
   let plants = 0, found = 0, framed = 0;
   let wishes = 0, wishBlessed = 0, blesses = 0, earned = 0, roomy = 0, roomyBlessed = 0;
   const perMatch: string[] = [];
-  beforeAll(() => {
+  beforeAll(async () => {
     for (const seed of SEEDS_50) {
+      // Let the test runner get a word in: it gives up on a worker that says nothing for a minute, which this is on a busy machine.
+      await new Promise((r) => setImmediate(r));
       const m = new Match({
         players: [{ id: 'nana', name: 'Nana', isBot: true }, ...['c0', 'c1', 'c2', 'c3'].map((id) => ({ id, name: id, isBot: true }))],
         grandmaId: 'nana', options: { fullMatch: false, fillBots: true, pushGrandma: false, map: 'manor' },
