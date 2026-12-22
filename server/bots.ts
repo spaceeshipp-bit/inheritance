@@ -15,7 +15,7 @@
 // events her client is sent (crashes, voices, shoves within earshot, tattles,
 // found evidence, wishes...) and what she can see right now (canSeeNow). She
 // never reads the secret log.
-import { BOTS, COUSIN, CRIME_SCENE, DINNER, GRANDMA, HEARING_AID, QUICKCHAT, SENSES, WILL, WISH } from '../shared/constants.js';
+import { BOTS, COUSIN, CRIME_SCENE, DINNER, GRANDMA, HEARING_AID, QUICKCHAT, SENSES, TANNOY, WILL, WISH } from '../shared/constants.js';
 import type { GameEvent, InputMsg } from '../shared/protocol.js';
 import { angleFromFacing, dist, flatDist, visionBand } from '../shared/senses.js';
 import type { LogEvent, PropKind, Vec3 } from '../shared/types.js';
@@ -24,8 +24,10 @@ import { available } from '../shared/will.js';
 import { forwardOf, yawToward, wrapAngle } from '../shared/movement.js';
 import { EMOTES, type EmoteId } from '../shared/emotes.js';
 import type { Char, Match, Prop } from './match.js';
+import { CAT_WINDUP, announcement, catPitch, catShot, distanceTo, hazardsOf, lineUp, mentions, type Hazard } from './housetricks.js';
 import { beatPoints, findPath, freePoint, hasLOS, levelOf, waypoints } from './nav.js';
 import { roomAt } from '../shared/map.js';
+import { printName } from '../shared/story/facts.js';
 
 export interface Bot {
   readonly id: string;
@@ -129,12 +131,12 @@ function visitClock(m: Match): { start: number; len: number; opening: number; pa
   };
 }
 
-/** What every bot in a match shares: when each human was last picked on by a bot. */
-interface House { humanHitAt: Map<string, number> }
+/** What every bot in a match shares: when each human was last picked on by a bot, and when the house's next tricks are due. */
+interface House { humanHitAt: Map<string, number>; nextDisposal: number; nextTannoy: number }
 const HOUSES = new WeakMap<Match, House>();
 function houseOf(m: Match): House {
   let h = HOUSES.get(m);
-  if (!h) { h = { humanHitAt: new Map() }; HOUSES.set(m, h); }
+  if (!h) { h = { humanHitAt: new Map(), nextDisposal: -Infinity, nextTannoy: -Infinity }; HOUSES.set(m, h); }
   return h;
 }
 
@@ -195,6 +197,12 @@ type Task =
   | { k: 'retrieve'; until: number; spotted: string | null; search: Vec3 | null }
   | { k: 'summoned'; until: number }
   | { k: 'tattle'; accused: string; until: number; side: number }
+  /** Somebody is standing between this bot and a coffin, a gap in the rail or Grandpa: see to it. */
+  | { k: 'dispose'; target: string; hazard: Hazard; until: number; careless: boolean; lostSince: number | null; stalk: boolean }
+  /** Mittens, meet the vase. */
+  | { k: 'cat'; heirloom: string; from: Vec3; until: number; careless: boolean; chargeStart: number | null }
+  /** To the tannoy, and say something. */
+  | { k: 'tannoy'; until: number; line: string; sayAt: number | null }
   /** Pull a face at Nana behind her back (or dance between visits). */
   | { k: 'cheek' | 'dance'; until: number; emote: EmoteId; started: boolean }
   /** Nana has collapsed: go to her and weep (or dance on her grave). */
@@ -244,6 +252,9 @@ export class CousinBot implements Bot {
   /** Gestures: their own dice, and when the next face may be pulled behind Nana's back. */
   private erng: () => number;
   private nextCheekAt = 0;
+  /** The house's tricks: their own dice too, and when to look round for the next chance. */
+  private trng: () => number;
+  private nextLookAt = 0;
   /** The collapse (her deadFrom) this bot has already reacted to. */
   private graveFor = -Infinity;
   /**
@@ -261,6 +272,7 @@ export class CousinBot implements Bot {
 
   constructor(private m: Match, readonly id: string) {
     this.erng = gestureRng(id);
+    this.trng = gestureRng(`${id}:tricks:${m.secret}`);
     this.walker = new Walker(m.rng);
     this.mischief = 0.45 + m.rng() * 0.4;
     this.helpful = 0.35 + m.rng() * 0.4;
@@ -350,6 +362,7 @@ export class CousinBot implements Bot {
       this.task = this.dinnerGate(c, this.choose(c));
       this.walker.reset();
     }
+    this.lookForTricks(c);
     if (this.atDinner()) this.dinnerKeep(c);
     this.flip = !this.flip;
     this.run(c, inp);
@@ -372,6 +385,77 @@ export class CousinBot implements Bot {
     this.task = { k: 'graveside', until: m.time + 9, emote: pool[Math.floor(this.erng() * pool.length)], started: false };
     this.walker.reset();
     return true;
+  }
+
+  // ───── the house's tricks ─────
+
+  /**
+   * Now and then, a bot with nothing better to do and free to misbehave looks
+   * round: somebody stood just so beside an open coffin, Mittens in reach of
+   * an heirloom, a tannoy nobody is using. (Not at Dinner: there are manners.)
+   */
+  private lookForTricks(c: Char): void {
+    const m = this.m, T = BOTS.tricks, t = this.task;
+    if (m.phase !== 'visit' || this.atDinner() || c.holding || m.time < this.nextLookAt) return;
+    this.nextLookAt = m.time + T.lookEvery;
+    if (t && t.k !== 'wander' && t.k !== 'idle' && t.k !== 'shove' && t.k !== 'break') return;
+    const next = (this.sabotageReady() ? this.disposeTask(c) ?? this.catTask(c, t?.k === 'break') : null) ?? (t?.k === 'wander' ? this.tannoyTask(c) : null);
+    if (!next) return;
+    this.task = next;
+    this.walker.reset();
+  }
+
+  /**
+   * Whoever is best placed to go into something, if the mood takes this bot;
+   * or, having set out to do somebody down (`keen`), somebody near enough to
+   * something to be worth following about for a while.
+   */
+  private disposeTask(c: Char, keen = false): Task | null {
+    const m = this.m, g = m.grandma, T = BOTS.tricks, house = houseOf(m);
+    if (m.time < house.nextDisposal) return null;
+    const hazards = hazardsOf(m);
+    if (!hazards.length) return null;
+    let best: { target: string; hazard: Hazard; d: number; placed: boolean } | null = null;
+    for (const id of m.cousinIds) {
+      const o = m.chars.get(id);
+      if (id === this.id || !o || o.state !== 'normal' || o.buriedIn || !this.fairGame(id)) continue;
+      if (flatDist(o.body.pos, c.body.pos) > T.disposeRange || !this.spots(c, o.body.pos, T.disposeRange)) continue;
+      if (g && sameFloor(o.body.pos, g.body.pos) && flatDist(o.body.pos, g.body.pos) < BOTS.victimClearOfNana) continue;
+      for (const hazard of hazards) {
+        if (hazard.kind === 'ash' && o.ashy > 0) continue; // they are grey already
+        const line = lineUp(hazard, o.body.pos);
+        if (!line && (!keen || distanceTo(hazard, o.body.pos) > T.stalkRange)) continue;
+        const d = line ? flatDist(c.body.pos, line.stand) : T.disposeRange + distanceTo(hazard, o.body.pos);
+        if (!best || d < best.d) best = { target: id, hazard, d, placed: !!line };
+      }
+    }
+    if (!best || this.trng() >= (!keen ? T.disposeChance * this.mischief : best.placed ? T.keenPlaced : T.keenStalk)) return null;
+    // Somebody new to the game is mostly let off.
+    if (this.newcomers() && m.isNewcomer(best.target) && this.trng() >= BOTS.newHumanChance) return null;
+    return { k: 'dispose', target: best.target, hazard: best.hazard, until: m.time + T.disposePatience, careless: this.trng() < BOTS.carelessChance, lostSince: null, stalk: !best.placed };
+  }
+
+  /** Mittens, if she is about and there is a shot: more likely when it was going to break something anyway. */
+  private catTask(c: Char, breaking: boolean): Task | null {
+    const m = this.m, T = BOTS.tricks;
+    if (!this.breakAllowed() || this.trng() >= (breaking ? T.catInstead : T.catIdle)) return null;
+    const shot = catShot(m, c, T.catRange);
+    return shot ? { k: 'cat', heirloom: shot.heirloom.id, from: shot.from, until: m.time + 16, careless: this.trng() < BOTS.carelessChance, chargeStart: null } : null;
+  }
+
+  /** The tannoy, when the house has not heard from it for a while. */
+  private tannoyTask(c: Char): Task | null {
+    const m = this.m, T = BOTS.tricks, house = houseOf(m), at = m.mapDef.tannoy?.at;
+    if (!at || m.time < house.nextTannoy || m.time < c.micAgain || flatDist(at, c.body.pos) > T.tannoyRange) return null;
+    const clk = visitClock(m);
+    if (m.time < clk.start + clk.opening || m.phaseEndsAt - m.time < 15 * clk.pace || this.trng() > 0.25) return null;
+    house.nextTannoy = m.time + T.tannoyGap * (1 + this.trng()) * clk.pace;
+    // Whoever it has a grudge against, or whoever is ahead.
+    const top = Math.max(...m.cousinIds.map((id) => m.will.shares[id] ?? 0));
+    const about = [...this.grudges].reverse().find((id) => m.cousinIds.includes(id)) ?? m.cousinIds.find((id) => id !== this.id && (m.will.shares[id] ?? 0) === top) ?? null;
+    const broken = [...m.props.values()].find((p) => p.kind === 'heirloom' && p.broken);
+    const line = announcement(this.trng, about ? printName(m.nameOf(about)) : null, broken ? m.nameOf(broken.id) : null);
+    return { k: 'tannoy', until: m.time + 25, line, sayAt: null };
   }
 
   // ───── pacing ─────
@@ -596,6 +680,8 @@ export class CousinBot implements Bot {
   }
 
   private sabotageTask(c: Char): Task | null {
+    const trick = this.disposeTask(c, true);
+    if (trick) return trick;
     const makers = this.shuffle([() => this.shoveTask(c), () => this.breakTask(c), () => this.stealTask(c)]);
     // A frame-up takes time (steal, wait, plant, be found): plan one early in a visit.
     const m = this.m, clk = visitClock(m);
@@ -854,7 +940,11 @@ export class CousinBot implements Bot {
       case 'fetch': {
         const p = m.props.get(t.prop);
         if (!p || p.hidden || (p.heldBy && p.heldBy !== this.id) || !m.wish || m.wish.propId !== p.id) { this.done(); break; }
-        if (c.holding === p.id) { this.task = { k: 'deliver', until: m.time + 20, side: (m.rng() - 0.5) * 1.4, handing: false }; break; }
+        if (c.holding === p.id) {
+          if (p.kind === 'pills' && this.trng() < 0.6) this.say(2); // "I'll fetch your pills!"
+          this.task = { k: 'deliver', until: m.time + 20, side: (m.rng() - 0.5) * 1.4, handing: false };
+          break;
+        }
         const d = this.go(c, inp, p.pos, true);
         if (this.reachable(c, p.pos)) {
           inp.move = { x: 0, z: d > 0.9 ? 0.4 : 0 };
@@ -921,9 +1011,88 @@ export class CousinBot implements Bot {
           inp.move = { x: 0, z: 0.3 };
           if (c.shoveCd <= 0 && !this.watched(c, t.careless) && !this.nanaInTheWay(c)) {
             inp.shove = true;
+            if (this.trng() < 0.2) this.say(this.trng() < 0.7 ? 6 : 5); // "Sorry!" / "Nana, look over there!"
             this.done();
           }
         }
+        break;
+      }
+      case 'dispose': {
+        const v = m.chars.get(t.target);
+        if (!v || v.state !== 'normal' || v.buriedIn || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
+        const line = lineUp(t.hazard, v.body.pos);
+        if (!line) {
+          // They have moved on (some people never know). Keep them company a moment, in case they drift back.
+          t.lostSince ??= m.time;
+          if (m.time - t.lostSince > (t.stalk ? BOTS.tricks.stalkFor : BOTS.tricks.disposeLinger)) { this.done(); break; }
+          if (flatDist(c.body.pos, v.body.pos) > 2) this.go(c, inp, v.body.pos, false);
+          else { inp.move = { x: 0, z: 0 }; this.face(inp, c, v.body.pos); }
+          break;
+        }
+        t.lostSince = null;
+        const d = flatDist(c.body.pos, v.body.pos);
+        const behind = flatDist(c.body.pos, line.stand);
+        // Round to the far side of them first, then in.
+        if (behind > 0.4) { this.go(c, inp, line.stand, behind > 2); if (d >= COUSIN.shoveRange) break; }
+        const toV = yawToward(v.body.pos.x - c.body.pos.x, v.body.pos.z - c.body.pos.z);
+        const toAim = yawToward(line.aim.x - v.body.pos.x, line.aim.z - v.body.pos.z);
+        const off = Math.abs(wrapAngle(toV - toAim));
+        if (d < COUSIN.shoveRange - 0.1 && off < 0.3) {
+          this.face(inp, c, v.body.pos);
+          inp.move = { x: 0, z: 0.2 };
+          if (c.shoveCd <= 0 && !this.watched(c, t.careless) && !this.nanaInTheWay(c)) {
+            inp.shove = true;
+            houseOf(m).nextDisposal = m.time + BOTS.tricks.disposeGap * this.pace();
+            this.done();
+          }
+        }
+        break;
+      }
+      case 'cat': {
+        const p = m.props.get(t.heirloom), cat = m.props.get('cat');
+        const given = !p || p.broken || !p.spot || !cat || cat.hidden || m.wish?.propId === 'cat' || (cat.heldBy && cat.heldBy !== this.id);
+        if (given || !this.sabotageReady() || !this.breakAllowed()) { inp.primary = false; this.done(); break; }
+        if (c.holding !== cat.id) {
+          this.go(c, inp, cat.pos, true);
+          if (this.reachable(c, cat.pos)) {
+            inp.move = { x: 0, z: flatDist(c.body.pos, cat.pos) > 0.6 ? 0.4 : 0 };
+            this.face(inp, c, cat.pos);
+            inp.primary = this.flip;
+          }
+          break;
+        }
+        inp.primary = true;
+        if (t.chargeStart === null && flatDist(c.body.pos, t.from) > 0.35) { this.go(c, inp, t.from, false); break; }
+        inp.move = { x: 0, z: 0 };
+        this.face(inp, c, p.pos);
+        inp.pitch = catPitch(c, p);
+        if (t.chargeStart === null) {
+          if (this.watched(c, t.careless)) break; // hold her, look innocent, wait
+          t.chargeStart = m.time;
+        }
+        inp.secondary = m.time - t.chargeStart < CAT_WINDUP;
+        if (!inp.secondary) this.done();
+        break;
+      }
+      case 'tannoy': {
+        const at = m.mapDef.tannoy?.at;
+        if (!at) { this.done(); break; }
+        if (m.time < c.micUntil) {
+          // A breath, for effect; then the whole building hears it.
+          inp.move = { x: 0, z: 0 };
+          if (t.sayAt === null) t.sayAt = m.time + 1;
+          else if (m.time >= t.sayAt) { m.handleChat(this.id, t.line); this.done(); }
+          break;
+        }
+        if (t.sayAt !== null) { this.done(); break; }
+        const spot = freePoint(at, 'ground');
+        this.go(c, inp, spot, false);
+        if (flatDist(c.body.pos, at) > TANNOY.range - 0.2) break;
+        inp.move = { x: 0, z: 0 };
+        // E beside a cousin picks their pocket, and beside something dropped picks it up: wait for a clear desk.
+        const clear = m.cousinIds.every((id) => { const o = m.chars.get(id); return !o || o === c || flatDist(o.body.pos, c.body.pos) > COUSIN.reach + 0.2; })
+          && [...m.props.values()].every((p) => p.kind !== 'item' || p.onBody || flatDist(p.pos, c.body.pos) > COUSIN.reach + 0.2);
+        if (clear) inp.interact = this.flip;
         break;
       }
       case 'break': {
@@ -1477,6 +1646,14 @@ export class GrandmaBot implements Bot {
         }
       }
       return;
+    }
+    if (ev.tannoy) {
+      // The ceiling has named somebody. She has never known it to lie.
+      const named = m.cousinIds.find((id) => mentions(ev.text, printName(m.nameOf(id))));
+      if (named) {
+        this.suspect(named, BOTS.tricks.tannoySuspicion);
+        if (this.drng() < BOTS.tricks.tannoyTut) this.later(1.2 + this.drng(), () => this.tut(named, 'weak'));
+      }
     }
     if (ev.text === '…' && rnd() < 0.15) this.tap.secondary = true; // what was that? hearing aid
     const at = seen && speaker ? speaker.body.pos : where;
