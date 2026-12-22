@@ -15,6 +15,7 @@
 import type { ServerHandle } from '../../server/index.js';
 import type { Match } from '../../server/match.js';
 import { freePoint } from '../../server/nav.js';
+import { createBody } from '../../shared/movement.js';
 import type { Vec3 } from '../../shared/types.js';
 import { Player, Report, flat, gather, launchBrowser, setWilling, sleep, startGameServer } from './lib.js';
 
@@ -37,8 +38,11 @@ export async function run(): Promise<Report> {
     const match = srv.rooms.rooms.get(room)?.match as Match;
     const bots = match.cousinIds.filter((id) => id !== bobId);
     const C = (id: string) => match.chars.get(id)!;
-    /** Stand someone somewhere (the server's say), the bots out of the way unless wanted. */
-    const put = (id: string, x: number, z: number): void => { const c = C(id); c.body.pos = { x, y: 0, z }; c.body.vel = { x: 0, y: 0, z: 0 }; };
+    /**
+     * Stand someone somewhere (the server's say), the bots out of the way unless wanted. A new body, as the game's
+     * own respawns make: one only moved is put back when late inputs replay the ticks the server had guessed.
+     */
+    const put = (id: string, x: number, z: number): void => { C(id).body = createBody({ x, y: 0, z }); };
     bots.forEach((id, i) => put(id, 5.8, -2.5 + i * 1.6));
     const text = (p: Player, sel: string): Promise<string> => p.page.evaluate((s) => [...document.querySelectorAll<HTMLElement>(s)].filter((e) => e.offsetParent !== null).map((e) => e.textContent ?? '').join(' | '), sel);
     const dist = (a: Vec3, b: Vec3): number => flat(a, b);
