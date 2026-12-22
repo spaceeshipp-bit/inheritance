@@ -217,7 +217,7 @@ button, input { font: inherit; }
 .evidence-hint { margin-top: 4px; font-style: normal; font-size: 11px; }
 .gm-bar { gap: 4px; }
 .bless-tut { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border-radius: 8px; padding: 6px 10px; font-size: 13px; margin-bottom: 14px; }
-.bless-tut b { display: inline-block; min-width: 16px; color: var(--gold); }
+.bless-tut kbd { margin-right: 3px; }
 .gm-target { position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(10,7,5,0.6); padding: 5px 12px; border-radius: 8px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .gm-target .via { font-weight: 400; color: var(--muted); font-size: 12px; }
 .gm-target.none { font-weight: 400; color: var(--muted); font-size: 12px; }
@@ -280,7 +280,6 @@ button, input { font: inherit; }
 .reveal-band { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 16px; margin: 8px 0 12px; }
 .reveal-list { text-align: left; max-width: 640px; margin: 0 auto 12px; padding-left: 20px; line-height: 1.5; font-size: 15px; }
 .reveal-cards { max-width: 420px; margin: 0 auto 10px; }
-.reveal-keys { color: var(--muted); font-size: 12px; line-height: 1.5; max-width: 700px; margin: 0 auto; }
 .phase-timer { margin-top: 12px; font-size: 18px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .standings { position: static; width: 360px; margin: 10px auto; text-align: left; }
 .vote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 16px 0 4px; }
@@ -633,3 +632,49 @@ body.reduced-motion .eyelids.on { animation: none; }
   background: radial-gradient(ellipse 70% 30% at 50% 50%, rgba(20,10,6,0.96) 60%, rgba(20,10,6,1) 100%), #140a06;
   box-shadow: inset 0 0 0 3px rgba(255, 220, 160, 0.25); }
 .coffin-dark.on { opacity: 1; }
+
+/* ───────── Key caps and controller buttons (hud/keycaps.ts), and changing the keys ───────── */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+kbd.next { margin-left: 3px; }
+kbd.unset { background: transparent; color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); font-weight: 400; font-style: italic; }
+kbd.pad { position: relative; padding: 1px 3px; min-width: 0; line-height: 0; vertical-align: middle; border-radius: 7px; }
+kbd.pad svg { width: auto; height: 20px; display: inline-block; }
+.toast kbd, .prompt-key kbd { vertical-align: baseline; }
+.toast kbd.pad, .prompt-key kbd.pad, .coach-text kbd.pad { vertical-align: middle; }
+.prompt-key { display: inline-flex; align-items: center; gap: 5px; }
+.settings-card:focus { outline: none; }
+/* On a cooldown ring and the shove marker the key is bare, and shrinks to fit. */
+.cd-key { display: flex; justify-content: center; align-items: center; height: 18px; }
+.cd-key kbd, .sm-key kbd { background: none; box-shadow: none; color: inherit; padding: 0; min-width: 0; font-size: inherit; line-height: inherit; }
+.cd-key kbd.long { font-size: 9px; max-width: 34px; white-space: normal; line-height: 1; }
+.cd-ring .cd-key svg { width: auto; height: 22px; margin: 0; }
+.sm-key { display: flex; align-items: center; min-height: 16px; }
+.sm-key kbd.pad svg { height: 16px; }
+.will-hint kbd, .evidence-hint kbd { font-size: 10px; min-width: 0; padding: 0 4px; }
+.will-hint kbd { background: #2b1d12; color: #f4e7c8; }
+.will-hint kbd.pad svg, .evidence-hint kbd.pad svg, .gm-target .via kbd.pad svg { height: 15px; }
+.keys-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 18px; max-width: 700px; margin: 4px auto 0; text-align: left; font-size: 13px; color: var(--text); }
+.keys-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.keys-key { flex: 0 0 74px; text-align: right; }
+.keys-row kbd { font-size: 11px; padding: 0 5px; min-width: 20px; }
+.keys-row kbd.pad { padding: 1px 3px; }
+.keys-row kbd.pad svg { height: 17px; }
+.help-card { width: min(760px, 94vw); }
+.help-card .keys-list { max-width: none; margin-bottom: 6px; }
+/* The role card has a lot to say: its list is small and four across, so the clock under it stays on the screen. */
+.reveal .keys-list { grid-template-columns: repeat(4, auto); gap: 1px 14px; max-width: none; font-size: 12px; color: var(--muted); }
+.reveal .keys-key { flex-basis: auto; min-width: 46px; }
+.reveal .keys-row kbd { font-size: 10px; }
+.reveal .keys-row kbd.pad svg { height: 16px; }
+.reveal-list kbd { font-size: 11px; padding: 0 5px; }
+.reveal-list kbd.pad, .reveal-help kbd.pad { padding: 0 3px; }
+.reveal-list kbd.pad svg, .reveal-help kbd.pad svg { height: 18px; }
+.settings-card.wide { width: min(1000px, 96vw); }
+.keys-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 26px; }
+.key-row { margin: 3px 0; font-size: 13px; }
+.key-row .key-btn { padding: 3px 8px; width: 104px; font-size: 13px; flex: none; }
+.key-btn.unset { color: var(--warn); border-style: dashed; font-style: italic; }
+.key-btn:focus-visible, .settings-card .btn:focus-visible, .settings-card .icon-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.key-note:empty { display: none; }
+.settings-foot .key-note { min-height: 2.4em; display: flex; align-items: center; font-size: 13px; }
+.settings-foot .key-note:empty { display: flex; }

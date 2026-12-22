@@ -108,7 +108,41 @@ export function freePoint(p: Vec3, level?: Level): Vec3 {
     }
     if (!moved) break;
   }
-  return q;
+  // Pushed back and forth between two obstacles (a pedestal by a wall or a bench: no room for a body between them),
+  // or out through a wall into the next room: take the nearest spot on this side that is clear of everything instead.
+  return blocked(q, lv) || (flat(p, q) > 0.5 && throughWall(p, q)) ? clearSpot(p, lv) ?? q : q;
+}
+
+/** Inside an inflated obstacle: a body here is touching something, or would be. */
+function blocked(p: { x: number; z: number }, lv: 'ground' | 'gallery'): boolean {
+  return OBSTACLES[lv].some((r) => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ);
+}
+
+const WALLS = BOXES.filter((b) => b.kind === 'wall' && b.solid);
+
+/** A wall (or anything built like one) stands between a point and a spot beside it on the same floor, at chest height. */
+function throughWall(a: Vec3, b: { x: number; y: number; z: number }): boolean {
+  return WALLS.some((w) => w.min.y < b.y + 1 && w.max.y > b.y + 1
+    && segHitsRect(a.x, a.z, b.x, b.z, { minX: w.min.x, maxX: w.max.x, minZ: w.min.z, maxZ: w.max.z }));
+}
+
+/** The nearest spot to `p` a body fits in, on the same side of the walls: found among the corners the obstacles' edges make. */
+function clearSpot(p: Vec3, lv: 'ground' | 'gallery'): Vec3 | null {
+  const y = lv === 'gallery' ? 3 : 0;
+  const near = OBSTACLES[lv].filter((r) => p.x > r.minX - 1.5 && p.x < r.maxX + 1.5 && p.z > r.minZ - 1.5 && p.z < r.maxZ + 1.5);
+  const xs = [p.x, ...near.flatMap((r) => [r.minX - 0.02, r.maxX + 0.02])];
+  const zs = [p.z, ...near.flatMap((r) => [r.minZ - 0.02, r.maxZ + 0.02])];
+  const map = mapOf(p);
+  let best: Vec3 | null = null, bd = Infinity;
+  for (const x of xs) {
+    for (const z of zs) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d >= bd || !inOpen(x, z, map) || blocked({ x, z }, lv) || throughWall(p, { x, y, z })) continue;
+      best = { x, y, z };
+      bd = d;
+    }
+  }
+  return best;
 }
 
 interface Node { id: number; p: Vec3; level: 'ground' | 'gallery'; map: MapId }
@@ -167,6 +201,32 @@ function connect(p: Vec3, level: Level): { to: number; w: number }[] {
   return out;
 }
 
+/** Whether any waypoint of its map and floor can be seen from `p`. */
+function seesNode(p: Vec3, level: 'ground' | 'gallery'): boolean {
+  const map = mapOf(p).id;
+  return NODES.some((n) => n.map === map && n.level === level && hasLOS(p, n.p, level));
+}
+
+/**
+ * The way out of a nook no waypoint can see into (behind a settee, a desk or a coffin): the corner of a nearby
+ * obstacle to step round, from which one can. Null when `p` needs none, or is walled in.
+ */
+function wayOut(p: Vec3, level: 'ground' | 'gallery'): Vec3 | null {
+  if (seesNode(p, level)) return null;
+  const map = mapOf(p);
+  const corners: { at: Vec3; d: number }[] = [];
+  for (const r of OBSTACLES[level]) {
+    for (const x of [r.minX - 0.02, r.maxX + 0.02]) {
+      for (const z of [r.minZ - 0.02, r.maxZ + 0.02]) {
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < 6 && d > 0.05 && inOpen(x, z, map)) corners.push({ at: { x, y: p.y, z }, d });
+      }
+    }
+  }
+  corners.sort((a, b) => a.d - b.d);
+  return corners.find((c) => hasLOS(p, c.at, level) && seesNode(c.at, level))?.at ?? null;
+}
+
 /**
  * A path from `from` to `to` as a list of points to walk through, ending at
  * `to` (moved out of obstacles). Returns [to] when it is directly reachable.
@@ -181,9 +241,16 @@ export function findPath(from: Vec3, to: Vec3): Vec3[] {
     if (lb === 'gallery') return [STAIR_TOP, ...findPath(STAIR_TOP, goal).filter((p) => flat(p, STAIR_TOP) > 0.05)];
     return [STAIR_FOOT, ...findPath(STAIR_FOOT, goal).filter((p) => flat(p, STAIR_FOOT) > 0.05)];
   }
-  if (la === lb && hasLOS(from, goal, la)) return [goal];
-  const startEdges = connect(from, la);
-  const goalEdges = connect(goal, lb);
+  // Leaning on something (a body's radius is a little less than the margin the obstacles are inflated by), nothing is
+  // in line of sight: plan from the clear spot beside it, or the way there would be a straight line through the walls.
+  const start = freePoint(from, la);
+  const off = flat(from, start) > 0.15 ? [start] : [];
+  if (la === lb && hasLOS(start, goal, la)) return [...off, goal];
+  // Out of a nook first, and into one last.
+  const out = wayOut(start, la), into = wayOut(goal, lb);
+  const lead = out ? [...off, out] : off, tail = into ? [into, goal] : [goal];
+  const startEdges = connect(out ?? start, la);
+  const goalEdges = connect(into ?? goal, lb);
   const n = NODES.length;
   const dist = new Array<number>(n).fill(Infinity);
   const prev = new Array<number>(n).fill(-1);
@@ -204,9 +271,9 @@ export function findPath(from: Vec3, to: Vec3): Vec3[] {
       if (d < dist[e.to]) { dist[e.to] = d; prev[e.to] = u; }
     }
   }
-  if (bestLast < 0) return [goal];
+  if (bestLast < 0) return [...lead, ...tail];
   const ids: number[] = [];
   for (let u = bestLast; u >= 0; u = prev[u]) ids.push(u);
   ids.reverse();
-  return [...ids.map((i) => ({ ...NODES[i].p })), goal];
+  return [...lead, ...ids.map((i) => ({ ...NODES[i].p })), ...tail];
 }

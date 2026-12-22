@@ -4,6 +4,7 @@
 // Abuse limits (new rooms per address, the hello timeout, server-wide caps,
 // abandoned matches, the rtc relay) come from ./limits.ts.
 import { randomBytes } from 'node:crypto';
+import { iceFor, relayedOnly, type TurnConfig } from './turn.js';
 import { DISCONNECT, MAX_PLAYERS, MIN_PLAYERS, PROTOCOL_VERSION } from '../shared/constants.js';
 import { CLOSE_CODES, type ClientMsg, type MatchInProgress, type ServerMsg } from '../shared/protocol.js';
 import type { MatchOptions, PlayerInfo } from '../shared/types.js';
@@ -31,6 +32,8 @@ export interface RoomPlayer {
   /** WebRTC signalling this player may still relay: messages, and characters. */
   rtc: RateLimiter;
   rtcChars: RateLimiter;
+  /** When (manager clock) their voice relay credentials are due for renewal. */
+  iceDue: number;
   /** Lobby changes (each one is broadcast to the whole room). */
   lobby: RateLimiter;
 }
@@ -66,6 +69,8 @@ export interface RoomManagerOptions {
   log?: (msg: string) => void;
   /** Override some abuse limits (tests); the rest come from LIMITS. */
   limits?: Partial<Limits>;
+  /** The voice relay, if there is one (server/turn.ts). */
+  turn?: TurnConfig | null;
   /** Playtest records (one per finished match, one per survey answer), e.g. appended to a JSON-lines file. */
   record?: (line: Record<string, unknown>) => void;
 }
@@ -367,7 +372,7 @@ export class Room {
       id, name, token: isBot ? '' : token(), isBot, willingGrandma: false, conn, disconnectedAt: 0, matchesPlayed: 0,
       chat: new RateLimiter(5, isBot ? 1 : 1 / 1.5, now), slowToastAt: 0,
       rtc: new RateLimiter(L.rtcBurst, L.rtcPerSec, now), rtcChars: new RateLimiter(L.rtcCharsBurst, L.rtcCharsPerSec, now),
-      lobby: new RateLimiter(L.lobbyBurst, L.lobbyPerSec, now),
+      lobby: new RateLimiter(L.lobbyBurst, L.lobbyPerSec, now), iceDue: Infinity,
     };
   }
 
@@ -380,6 +385,7 @@ export class Room {
     if (!this.hostId || !this.players.get(this.hostId)?.conn) this.hostId = p.id;
     this.emptySince = null;
     this.sendTo(p.id, { t: 'welcome', you: p.id, token: p.token, room: this.code, protocol: PROTOCOL_VERSION });
+    this.sendIce(p);
     // Mid-match: the lobby message carries `inProgress` for them (see broadcastLobby).
     this.broadcastLobby();
     this.sendPeers();
@@ -393,6 +399,7 @@ export class Room {
     p.disconnectedAt = 0;
     this.emptySince = null;
     this.sendTo(p.id, { t: 'welcome', you: p.id, token: p.token, room: this.code, protocol: PROTOCOL_VERSION });
+    this.sendIce(p);
     if (!this.players.get(this.hostId)?.conn) this.hostId = p.id;
     if (this.match) {
       this.match.setConnected(p.id, true);
@@ -517,7 +524,8 @@ export class Room {
         if (!to || to.isBot || !to.conn || to.id === p.id) break;
         // Voice stays inside its pairing group: nobody outside the match can open a connection into it.
         if (this.participates(p.id) !== this.participates(to.id)) break;
-        this.sendTo(to.id, { t: 'rtc', from: p.id, data: msg.data });
+        const data = this.mgr.opts.turn?.relayOnly ? relayedOnly(msg.data) : msg.data;
+        if (data) this.sendTo(to.id, { t: 'rtc', from: p.id, data });
         break;
       }
       default:
@@ -663,6 +671,7 @@ export class Room {
       }
     }
     for (const p of [...this.players.values()]) {
+      if (p.conn && now >= p.iceDue) this.sendIce(p, now);
       if (p.isBot || p.conn) continue;
       if (now - p.disconnectedAt > DISCONNECT.cousinRejoin) {
         this.remove(p);
@@ -722,6 +731,13 @@ export class Room {
   private sendInProgress(to: RoomPlayer[]): void {
     const msg = this.lobbyMsg(this.inProgress() ?? undefined);
     for (const p of to) this.sendTo(p.id, msg);
+  }
+
+  /** Tell a client how to reach the voice relay, and when to tell them again: with half the credentials' life still to run. */
+  private sendIce(p: RoomPlayer, now = this.mgr.now()): void {
+    const { turn } = this.mgr.opts;
+    p.iceDue = turn ? now + turn.ttl / 2 : Infinity;
+    if (turn) this.sendTo(p.id, iceFor(turn));
   }
 
   private peerGroupsKey(): string {

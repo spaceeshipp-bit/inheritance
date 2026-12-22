@@ -18,6 +18,8 @@ const SUITES = {
   voice: { what: 'voice mesh and hearing rules (4 pages, fake mics)', cmd: ['node', 'tests/e2e/voice/run.mjs'] },
   'lobby-voice': { what: 'three players in one real lobby', cmd: ['npx', 'tsx', 'tests/e2e/lobby-voice.ts'] },
   fullmatch: { what: 'Tea, Dinner and the Storm with lively bots', cmd: ['npx', 'tsx', 'tests/e2e/fullmatch.e2e.ts'] },
+  turn: { what: 'voice through a real TURN relay, relay-only (needs coturn; skipped without it)', cmd: ['npx', 'tsx', 'tests/e2e/turn.e2e.ts'] },
+  controls: { what: 'controllers, changing the keys, and pulling the plug', cmd: ['npx', 'tsx', 'tests/e2e/controls.e2e.ts'] },
   reconnect: { what: 'a cousin reloads mid-visit; Grandma leaves and a cousin takes over', cmd: ['npx', 'tsx', 'tests/e2e/reconnect.e2e.ts'] },
 };
 

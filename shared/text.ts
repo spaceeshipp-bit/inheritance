@@ -1,5 +1,7 @@
 // Cleaning text that came from a player (names, typed chat), used by the server
 // on the way in and by the end-of-match pages before they print any of it.
+import { TOKEN_BRACKETS } from './controls.js';
+
 // C0/C1 control characters and line/paragraph separators become spaces.
 const CONTROL_CHARS = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{2028}\u{2029}]/gu;
 // Invisible characters are removed outright: every Unicode format character
@@ -17,7 +19,8 @@ const MARK_RUN = /(\p{M}{3})\p{M}+/gu;
 const HALF_PAIR_AT_END = /\p{Cs}$/u;
 /** Remove control and invisible characters, tame stacked accents, collapse whitespace, cap the length. */
 export function cleanText(s: string, max: number): string {
-  return s.replace(CONTROL_CHARS, ' ').replace(INVISIBLE, '').replace(MARK_RUN, '$1')
+  // (The brackets mark a control's name in the game's own sentences: a name or a line may not fake one.)
+  return s.replace(CONTROL_CHARS, ' ').replace(INVISIBLE, '').replace(TOKEN_BRACKETS, '').replace(MARK_RUN, '$1')
     .replace(/\s+/g, ' ').trim().slice(0, max)
     .replace(HALF_PAIR_AT_END, '') // never end on half a surrogate pair
     .trim();

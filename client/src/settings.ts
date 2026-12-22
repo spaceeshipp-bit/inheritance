@@ -1,6 +1,8 @@
 // Player settings, kept per browser in localStorage (when available) and
 // overridable from the URL for testing (?gfx=low). Every read and write is
 // guarded: private windows and blocked storage just fall back to defaults.
+import { DEFAULT_KEYS, sanitizeKeys, type Bindings } from './controls.js';
+
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 
 export interface SettingsData {
@@ -18,8 +20,8 @@ export interface SettingsData {
   voiceVolume: number;
   /** Voice: push-to-talk instead of open mic. */
   pushToTalk: boolean;
-  /** Push-to-talk key (KeyboardEvent.code). */
-  pushToTalkKey: string;
+  /** The player's keys and mouse buttons, push-to-talk's included (controls.ts). */
+  keys: Bindings;
   /** Calmer camera: no shake, slower ragdoll camera, no screen flashes. */
   reducedMotion: boolean;
   /** Show captions for quick-chat lines and important sounds. */
@@ -40,7 +42,7 @@ export const DEFAULT_SETTINGS: SettingsData = {
   sfxVolume: 0.8,
   voiceVolume: 1,
   pushToTalk: false,
-  pushToTalkKey: 'KeyB',
+  keys: DEFAULT_KEYS,
   reducedMotion: false,
   captions: true,
   bandPatterns: true,
@@ -85,7 +87,8 @@ export function sanitize(raw: unknown, d: SettingsData = DEFAULT_SETTINGS): Sett
     sfxVolume: clampNum(r.sfxVolume, 0, 1, d.sfxVolume),
     voiceVolume: clampNum(r.voiceVolume, 0, 1, d.voiceVolume),
     pushToTalk: bool('pushToTalk'),
-    pushToTalkKey: typeof r.pushToTalkKey === 'string' && /^[A-Za-z0-9]{2,20}$/.test(r.pushToTalkKey) ? r.pushToTalkKey : d.pushToTalkKey,
+    // Before every key could be changed, push-to-talk's was saved on its own.
+    keys: sanitizeKeys(r.keys, d.keys, r.pushToTalkKey),
     reducedMotion: bool('reducedMotion'),
     captions: bool('captions'),
     bandPatterns: bool('bandPatterns'),
@@ -128,7 +131,10 @@ export class Settings {
   }
 
   set(patch: Partial<SettingsData>): void {
+    const { keys } = this.data;
     this.data = sanitize({ ...this.data, ...patch }, this.defaults);
+    // The same keys stay the same object: a change of volume is not a change of keys.
+    if (!patch.keys) this.data.keys = keys;
     for (const k of Object.keys(patch) as (keyof SettingsData)[]) delete this.overrides[k];
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* not saved: fine */ }
     const s = this.get();

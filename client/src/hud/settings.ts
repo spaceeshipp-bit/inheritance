@@ -5,27 +5,9 @@
 import { Input } from '../input.js';
 import { DEFAULT_SETTINGS, type Quality, type Settings, type SettingsData } from '../settings.js';
 import { el, setText } from '../util.js';
+import { DEFAULT_KEYS } from '../controls.js';
 import { ICONS } from './icons.js';
-
-/** Keys the game already uses, so a push-to-talk key that clashes can say so. */
-const GAME_KEY_USES: Record<string, string> = {
-  KeyW: 'move', KeyA: 'move', KeyS: 'move', KeyD: 'move', ArrowUp: 'move', ArrowDown: 'move', ArrowLeft: 'move', ArrowRight: 'move',
-  ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'sneak', ControlRight: 'sneak', Space: 'jump',
-  KeyF: 'shove / spectacles', KeyE: 'interact / Bless', KeyG: 'plant / play dead', KeyQ: 'compliment wheel / Tut', KeyT: 'tattle',
-  KeyC: 'sneak / pin', KeyR: 'summon', KeyV: "Nana's quick-chat", Tab: 'full parchment', AltLeft: 'whisper',
-  Enter: 'chat', KeyH: 'controls help', Escape: 'settings',
-};
-
-/** "KeyB" -> "B", "Digit4" -> "4", "ShiftLeft" -> "Left Shift". */
-export function keyLabel(code: string): string {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-  if (/^Numpad[0-9]$/.test(code)) return `Num ${code.slice(6)}`;
-  const side = /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(code);
-  if (side) return `${side[2]} ${side[1] === 'Control' ? 'Ctrl' : side[1]}`;
-  const named: Record<string, string> = { Backquote: '`', CapsLock: 'Caps Lock', Space: 'Space', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
-  return named[code] ?? code;
-}
+import { KeyPicker } from './keysview.js';
 
 interface Slider { input: HTMLInputElement; out: HTMLElement; fmt: (v: number) => string }
 
@@ -52,9 +34,11 @@ export class SettingsPanel {
   private devNote = el('div', 'set-note', '');
   private sliders: Partial<Record<keyof SettingsData, Slider>> = {};
   private checks: Partial<Record<keyof SettingsData, HTMLInputElement>> = {};
-  private pttKey = el('button', 'btn small key-btn');
-  private pttNote = el('div', 'set-note');
-  private capturing = false;
+  private keys = new KeyPicker(() => this.getSettings()?.get().keys ?? DEFAULT_KEYS, (keys) => this.set({ keys }), () => this.isOpen);
+  private title = el('div', 'settings-title', 'Settings');
+  /** The panel's two pages: everything else, and the keys. */
+  private pages = { main: el('div'), keys: el('div') };
+  private changeKeys = el('button', 'btn small', 'Change the keys…');
   private relock = false;
 
   constructor(private getSettings: () => Settings | null) {
@@ -81,7 +65,11 @@ export class SettingsPanel {
     close.innerHTML = ICONS.close;
     close.setAttribute('aria-label', 'Close settings');
     close.addEventListener('click', () => this.close());
-    head.append(el('div', 'settings-title', 'Settings'), close);
+    head.append(this.title, close);
+    this.card.tabIndex = -1;
+    this.card.setAttribute('role', 'dialog');
+    this.card.setAttribute('aria-modal', 'true');
+    this.card.setAttribute('aria-label', 'Settings');
 
     const cols = el('div', 'settings-cols');
     const left = el('div', 'settings-col');
@@ -102,6 +90,9 @@ export class SettingsPanel {
     left.appendChild(this.slider('mouseSensitivity', 'Mouse sensitivity', 0.2, 4, 0.05, (v) => `${v.toFixed(2)}×`));
     left.appendChild(this.slider('padSensitivity', 'Controller sensitivity', 0.2, 4, 0.05, (v) => `${v.toFixed(2)}×`));
     left.appendChild(this.check('invertY', 'Invert vertical look'));
+    this.changeKeys.type = 'button';
+    this.changeKeys.addEventListener('click', () => this.turnTo('keys'));
+    left.append(this.row('Keys and mouse buttons', this.changeKeys, 'div'));
 
     // Sound.
     left.appendChild(el('div', 'set-section', 'Sound'));
@@ -113,12 +104,7 @@ export class SettingsPanel {
     // Voice.
     right.appendChild(el('div', 'set-section', 'Voice chat'));
     right.appendChild(this.check('pushToTalk', 'Push-to-talk (otherwise open mic)'));
-    this.pttKey.type = 'button';
-    this.pttKey.addEventListener('click', () => {
-      this.capturing = !this.capturing;
-      this.refresh();
-    });
-    right.append(this.row('Push-to-talk key', this.pttKey), this.pttNote);
+    right.append(this.row('Push-to-talk key', this.keys.button('talk'), 'div'), this.keys.note());
     this.micSel.addEventListener('change', () => this.set({ micDevice: this.micSel.value }));
     this.outSel.addEventListener('change', () => this.set({ outputDevice: this.outSel.value }));
     right.append(this.row('Microphone', this.micSel));
@@ -135,18 +121,44 @@ export class SettingsPanel {
     const foot = el('div', 'settings-foot');
     const reset = el('button', 'btn small ghost', 'Reset to defaults');
     reset.type = 'button';
-    reset.addEventListener('click', () => this.set({ ...(this.getSettings()?.defaults ?? DEFAULT_SETTINGS) }));
+    reset.addEventListener('click', () => { this.keys.cancel(); this.set({ ...(this.getSettings()?.defaults ?? DEFAULT_SETTINGS) }); });
     const done = el('button', 'btn small primary', 'Done');
     done.type = 'button';
     done.addEventListener('click', () => this.close());
     foot.append(el('div', 'set-note', 'Saved in this browser.'), reset, done);
 
     cols.append(left, right);
-    this.card.append(head, cols, foot);
+    this.pages.main.append(cols, foot);
+
+    // The other page: every key.
+    const keysFoot = el('div', 'settings-foot');
+    const resetKeys = el('button', 'btn small ghost', 'Reset the keys');
+    resetKeys.type = 'button';
+    resetKeys.addEventListener('click', () => { this.keys.cancel(); this.set({ keys: DEFAULT_KEYS }); });
+    const back = el('button', 'btn small primary', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', () => this.turnTo('main'));
+    keysFoot.append(this.keys.note(), resetKeys, back);
+    this.pages.keys.append(
+      el('div', 'set-note', 'A key belongs to one thing at a time: giving it to another swaps the two. The arrow keys, right Shift, Ctrl and the number pad\'s Enter also work while nothing else uses them. A controller\'s buttons are fixed; the controls card shows them.'),
+      this.keys.lists(), keysFoot,
+    );
+    this.card.append(head, this.pages.main, this.pages.keys);
+    this.turnTo('main', false);
   }
 
-  private row(label: string, control: HTMLElement): HTMLElement {
-    const r = el('label', 'set-row');
+  private turnTo(page: 'main' | 'keys', focus = true): void {
+    this.keys.cancel();
+    this.title.textContent = page === 'keys' ? 'Keys and mouse buttons' : 'Settings';
+    this.card.classList.toggle('wide', page === 'keys');
+    this.pages.main.style.display = page === 'main' ? '' : 'none';
+    this.pages.keys.style.display = page === 'keys' ? '' : 'none';
+    this.card.scrollTop = 0;
+    if (focus) (page === 'keys' ? this.pages.keys.querySelector<HTMLElement>('.key-btn') : this.changeKeys)?.focus();
+  }
+
+  private row(label: string, control: HTMLElement, tag: 'label' | 'div' = 'label'): HTMLElement {
+    const r = el(tag, 'set-row');
     r.append(el('span', 'set-label', label), control);
     return r;
   }
@@ -189,7 +201,6 @@ export class SettingsPanel {
     this.refresh();
   }
 
-  /** Show the stored values. */
   /** Fill the microphone and speaker lists (names appear once the mic has been allowed). */
   private async listDevices(): Promise<void> {
     const md = navigator.mediaDevices;
@@ -215,6 +226,7 @@ export class SettingsPanel {
     setText(this.devNote, named ? '' : 'Device names show once you have allowed the microphone.');
   }
 
+  /** Show the stored values. */
   private refresh(): void {
     const s = this.getSettings();
     if (!s) return;
@@ -228,31 +240,27 @@ export class SettingsPanel {
       setText(sl.out, sl.fmt(v));
     }
     for (const [k, c] of Object.entries(this.checks) as [keyof SettingsData, HTMLInputElement][]) c.checked = d[k] as boolean;
-    setText(this.pttKey, this.capturing ? 'Press a key…' : keyLabel(d.pushToTalkKey));
-    this.pttKey.classList.toggle('capturing', this.capturing);
-    const clash = GAME_KEY_USES[d.pushToTalkKey];
-    setText(this.pttNote, this.capturing ? 'Press the key to hold while you talk (Esc cancels).'
-      : clash ? `Also the game's ${clash} key: push-to-talk takes it over.` : d.pushToTalk ? 'Hold it to talk.' : 'Used when push-to-talk is on.');
-    this.pttNote.classList.toggle('warn', !this.capturing && !!clash);
+    this.keys.refresh();
   }
 
   open(): void {
     void this.listDevices();
     if (this.isOpen) return;
     this.isOpen = true;
-    this.capturing = false;
+    this.turnTo('main', false);
     this.relock = !!document.pointerLockElement;
     if (document.pointerLockElement) document.exitPointerLock();
     Input.blocked = true;
     this.refresh();
     this.root.style.display = '';
     this.gear.classList.add('on');
+    this.card.focus();
   }
 
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
-    this.capturing = false;
+    this.keys.cancel();
     Input.blocked = false;
     // Hand the keyboard back to the game (a focused control would swallow Space or arrow keys).
     if (document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)) document.activeElement.blur();
@@ -272,19 +280,23 @@ export class SettingsPanel {
 
   toggle(): void { if (this.isOpen) this.close(); else this.open(); }
 
+  /** Tab goes round the panel, not out of it to the screen behind. */
+  private keepFocus(e: KeyboardEvent): void {
+    const all = [...this.card.querySelectorAll<HTMLElement>('button, input, select')].filter((x) => x.offsetParent !== null);
+    const at = document.activeElement as HTMLElement | null;
+    const [first, last] = [all[0], all[all.length - 1]];
+    const inside = !!at && all.includes(at);
+    if (inside && at !== (e.shiftKey ? first : last)) return;
+    (e.shiftKey ? last : first)?.focus();
+    e.preventDefault();
+  }
+
   private onKey(e: KeyboardEvent): void {
-    if (this.capturing && this.isOpen) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat) return;
-      this.capturing = false;
-      if (e.code !== 'Escape') this.set({ pushToTalkKey: e.code });
-      else this.refresh();
-      return;
-    }
+    if (this.keys.onKey(e)) return;
+    if (e.code === 'Tab' && this.isOpen) { this.keepFocus(e); return; }
     if (e.code !== 'Escape' || e.repeat) return;
     if (this.isOpen) {
-      this.close();
+      if (this.pages.keys.style.display !== 'none') this.turnTo('main'); else this.close();
       e.preventDefault();
       e.stopImmediatePropagation();
     } else if (this.canOpenWithEscape()) {

@@ -3,7 +3,7 @@
 // file so the rules can never disagree. Distances are metres, times are seconds
 // unless the name says Ms.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Player counts. 1 Grandma + 4–7 cousins. */
 export const MIN_PLAYERS = 5;

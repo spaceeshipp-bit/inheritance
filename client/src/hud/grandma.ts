@@ -4,6 +4,8 @@
 // with C), the Bless/Tut target, and crash pings: at the crash when it is in
 // view, else at the screen edge pointing to it, clear of her panels; after a
 // few seconds a faint marker stays where it happened (review P18).
+import { key, type ControlId } from '../../../shared/controls.js';
+import { say, saying } from './keycaps.js';
 import { GRANDMA, HEARING_AID, SPECTACLES } from '../../../shared/constants.js';
 import type { CousinInfo, Vec3 } from '../../../shared/types.js';
 import { el, setStyle, setText, show } from '../util.js';
@@ -20,12 +22,6 @@ export const PING_BRIGHT_MS = 7000;
 /** ...then stays as a faint marker where it happened until this age (ms). */
 export const PING_FAINT_MS = 30000;
 
-/** The keys Grandma's HUD names, on mouse and keyboard and on a controller (input.ts padAction). */
-export const GRANDMA_LABELS = {
-  kbm: { cane: 'LMB', aid: 'RMB', specs: 'F', summon: 'R', dead: 'G', bless: 'E', tut: 'Q', parchment: 'Tab', lock: 'Scroll', pin: 'C', lockVerb: 'scroll' },
-  pad: { cane: 'RT', aid: 'LT', specs: 'Y', summon: 'B', dead: 'D-pad ↑', bless: 'RB', tut: 'LB', parchment: 'View', lock: 'D-pad ←/→', pin: 'X', lockVerb: 'D-pad ←/→' },
-} as const;
-
 export class GrandmaHud {
   readonly root = el('div', 'hud-grandma');
   /** Left column: the will, then whatever the HUD stacks under it (the coach). */
@@ -39,13 +35,8 @@ export class GrandmaHud {
   private pings: Ping[] = [];
   private pingLayer = el('div', 'pings');
   private status = el('div', 'gm-status');
-  private hintRow = el('div', 'will-hint');
-  private evidenceHint = el('div', 'evidence-hint');
-  private ringKeys: Record<'cane' | 'aid' | 'specs' | 'summon' | 'dead', HTMLElement>;
-  private blessKey = el('b');
-  private tutKey = el('b');
-  /** The device the labels were last written for. */
-  private device: 'kbm' | 'pad' | null = null;
+  private hintRow = saying('div', 'will-hint', `${key('parchment')} full parchment · ${key('lock')} lock a name`);
+  private evidenceHint = saying('div', 'evidence-hint', `${key('pin')} pin the newest find`);
 
   constructor(cousins: CousinInfo[], prefCards: string[]) {
     this.will = new WillList('side-will parchment hud-panel', 'My Will', cousins, 'grandma');
@@ -62,25 +53,19 @@ export class GrandmaHud {
     right.append(cards, this.evidence);
 
     const bar = el('div', 'actionbar gm-bar hud-panel');
-    const mk = (key: string, label: string): Ring => {
+    const mk = (id: ControlId, label: string): Ring => {
       const root = el('div', 'cd-ring');
-      root.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="ring-bg"/><circle cx="20" cy="20" r="17" class="ring-fg" transform="rotate(-90 20 20)"/></svg><span class="cd-key">${key}</span><span class="cd-label">${label}</span>`;
+      root.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="ring-bg"/><circle cx="20" cy="20" r="17" class="ring-fg" transform="rotate(-90 20 20)"/></svg><span class="cd-key"></span><span class="cd-label">${label}</span>`;
+      say(root.querySelector('.cd-key') as HTMLElement, key(id));
       const state = el('span', 'cd-state');
       root.appendChild(state);
       bar.appendChild(root);
       return { root, arc: root.querySelectorAll('circle')[1] as SVGCircleElement, state };
     };
-    this.rings = { cane: mk('LMB', 'Cane'), aid: mk('RMB', 'Hearing aid'), specs: mk('F', 'Spectacles'), summon: mk('R', 'Summon'), dead: mk('G', 'Play dead') };
-    const keyOf = (r: Ring) => r.root.querySelector('.cd-key') as HTMLElement;
-    this.ringKeys = { cane: keyOf(this.rings.cane), aid: keyOf(this.rings.aid), specs: keyOf(this.rings.specs), summon: keyOf(this.rings.summon), dead: keyOf(this.rings.dead) };
+    this.rings = { cane: mk('cane', 'Cane'), aid: mk('aid', 'Hearing aid'), specs: mk('specs', 'Spectacles'), summon: mk('summon', 'Summon'), dead: mk('playDead', 'Play dead') };
     const blessTut = el('div', 'bless-tut');
-    const bless = el('span');
-    bless.append(this.blessKey, document.createTextNode(' Bless +5'));
-    const tut = el('span');
-    tut.append(this.tutKey, document.createTextNode(' Tut -5'));
-    blessTut.append(bless, tut);
+    blessTut.append(saying('span', '', `${key('bless')} Bless +5`), saying('span', '', `${key('tut')} Tut -5`));
     bar.appendChild(blessTut);
-    this.relabel('kbm');
 
     const cross = el('div', 'crosshair gm');
     this.root.append(this.pingLayer, this.leftCol, right, bar, this.target, this.status, cross);
@@ -98,27 +83,8 @@ export class GrandmaHud {
     this.pings.push({ e, arrow, pos, born: performance.now() });
   }
 
-  /** Name the keys of the device in use (mouse and keyboard, or a controller). */
-  private relabel(device: 'kbm' | 'pad'): void {
-    if (device === this.device) return;
-    this.device = device;
-    const L = GRANDMA_LABELS[device];
-    setText(this.ringKeys.cane, L.cane);
-    setText(this.ringKeys.aid, L.aid);
-    setText(this.ringKeys.specs, L.specs);
-    setText(this.ringKeys.summon, L.summon);
-    setText(this.ringKeys.dead, L.dead);
-    setText(this.blessKey, L.bless);
-    setText(this.tutKey, L.tut);
-    setText(this.hintRow, `${L.parchment}: full parchment · ${L.lock}: lock name`);
-    setText(this.evidenceHint, `${L.pin}: pin the newest find`);
-    this.targetKey = '';
-  }
-
   frame(f: HudFrame, avoid: Rect[]): void {
     const s = f.state;
-    this.relabel(f.device);
-    const lockVerb = GRANDMA_LABELS[f.device].lockVerb;
     const me = f.view.self;
     this.will.frame({ shares: s.shares, changes: s.shareChange, t: f.t, locked: f.locked, aim: f.target?.via === 'aim' ? f.target.id : null }, s.willAvail);
 
@@ -144,27 +110,27 @@ export class GrandmaHud {
     // Bless/Tut target: who is in her sights, else the locked name, else a nudge to aim.
     const tId = f.target?.id ?? f.locked ?? null;
     const via = f.target ? f.target.via : f.locked ? 'locked' : 'none';
-    const key = `${tId}|${via}`;
-    if (key !== this.targetKey) {
-      this.targetKey = key;
+    const aimed = `${tId}|${via}`;
+    if (aimed !== this.targetKey) {
+      this.targetKey = aimed;
       this.target.textContent = '';
       if (tId) {
         const c = s.cousin(tId);
         const ico = el('span', `tag-ico ${via === 'aim' ? 'aim' : 'lock'}`);
         ico.innerHTML = via === 'aim' ? ICONS.aim : ICONS.lock;
         this.target.append(swatch(c?.color ?? '#888', c?.item), el('span', '', nameOf(s, tId)), ico,
-          el('span', 'via', via === 'aim' ? 'in your sights' : `locked: ${lockVerb} to change`));
+          saying('span', 'via', via === 'aim' ? 'in your sights' : `locked: ${key('lock')} to change`));
       } else {
         const ico = el('span', 'tag-ico aim');
         ico.innerHTML = ICONS.aim;
-        this.target.append(ico, el('span', '', 'Aim at a cousin'), el('span', 'via', `or ${lockVerb} to lock a name`));
+        this.target.append(ico, el('span', '', 'Aim at a cousin'), saying('span', 'via', `or ${key('lock')} to lock a name`));
       }
     }
     this.target.classList.toggle('none', !tId);
 
     // Status line (spectacles off, parchment, Storm).
-    const st = me?.dead ? `Playing dead... peek at who comes, and what they do. (${GRANDMA_LABELS[f.device].dead} to get up)` : me?.specsOff ? 'Your spectacles! Everything is a blur.' : s.thunder ? 'THUNDER! You cannot hear a thing.' : me?.parchmentOpen ? 'Writing... (slow)' : s.dark && !s.flash ? 'The lights are out!' : '';
-    setText(this.status, st);
+    const st = me?.dead ? `Playing dead... peek at who comes, and what they do. (${key('playDead')} to get up)` : me?.specsOff ? 'Your spectacles! Everything is a blur.' : s.thunder ? 'THUNDER! You cannot hear a thing.' : me?.parchmentOpen ? 'Writing... (slow)' : s.dark && !s.flash ? 'The lights are out!' : '';
+    say(this.status, st);
     show(this.status, st !== '');
 
     // Found evidence.

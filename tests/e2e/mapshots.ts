@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   const browser = await launchBrowser();
   try {
     const base = `http://127.0.0.1:${srv.port}`;
-    const me = await Player.open(browser, `${base}/?name=Photographer`, 'Photographer', `map-${id}`, { width: vw, height: vh });
+    const me = await Player.open(browser, `${base}/?name=Photographer`, 'Photographer', `map-${id}`, { viewport: { width: vw, height: vh } });
     await gather(me, [], base);
     await me.page.locator(`.map-card[data-map="${id}"]`).click();
     await me.waitFor('map chosen', async () => me.page.evaluate((m) => (window as unknown as { __inh: { state: { lobby?: { options: { map: string } } } } }).__inh.state.lobby?.options.map === m, id), 5000);

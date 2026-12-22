@@ -1,16 +1,9 @@
 // Keyboard + mouse (pointer lock) + Gamepad API -> InputMsg at TICK_HZ, plus
-// discrete action keys (wheels, chat, Grandma's Bless/Tut/parchment...).
+// discrete actions (wheels, chat, Grandma's Bless/Tut/parchment...).
 //
-// Cousin:  WASD move, mouse look, Shift run, C sneak (Ctrl works too, but the
-//          HUD never offers it: Ctrl+W would close the tab), Space jump, LMB grab, RMB throw, F shove,
-//          E interact, G plant, Q quick-chat wheel, T tattle wheel,
-//          Z gesture wheel, X dance wheel, Left Alt whisper, Enter typed chat.
-// Grandma: WASD move, mouse look, E Bless, Q Tut, scroll lock name,
-//          Tab parchment, LMB cane, RMB hearing aid, F spectacles, R summon, G play dead,
-//          C pin, V quick-chat wheel, Z gesture wheel, X dance wheel,
-//          Left Alt whisper, Enter typed chat.
-// Gamepad: the design doc's controller table (see padAction).
-// Both:    push-to-talk key (settings, default B), H controls help.
+// Which key or button does what is in controls.ts: the player's own bindings
+// (settings) and the controller's layout. This file turns presses, from
+// whichever device, into controls going down and up.
 //
 // Push-to-talk works on every screen (the lobby's mic check, the role card, the
 // reading, the vote), never while typing in a text field, and lets go when the
@@ -18,6 +11,8 @@
 // hidden, or the chat box opens. Left Alt whisper lets go the same way.
 import type { InputMsg } from '../../shared/protocol.js';
 import type { Role } from '../../shared/types.js';
+import type { ControlId } from '../../shared/controls.js';
+import { DEFAULT_KEYS, PAD, keyMap, labels, padMap, type Bindings } from './controls.js';
 import type { SettingsData } from './settings.js';
 import { clamp } from './util.js';
 
@@ -41,15 +36,23 @@ export function isTextEntry(t: EventTarget | null): boolean {
 export type Action =
   | 'quickWheel' | 'tattleWheel' | 'gestureWheel' | 'danceWheel' | 'chat' | 'bless' | 'tut' | 'parchment' | 'summon' | 'pin' | 'playDead'
   | 'lockNext' | 'lockPrev' | 'whisper' | 'talk' | 'help' | 'back' | 'takeover'
-  | 'navUp' | 'navDown' | 'navLeft' | 'navRight' | 'select';
+  | 'navUp' | 'navDown' | 'navLeft' | 'navRight' | 'select'
+  /** What was held is gone without being let go (focus lost, controller unplugged): shut any open wheel, choosing nothing. */
+  | 'dropped' | 'padLost';
 
-/** Standard Gamepad mapping indices. */
-const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
+/** Controls that are an action when pressed (the rest are read as held, every tick). */
+const ACTIONS: Partial<Record<ControlId, Action>> = {
+  compliment: 'quickWheel', quick: 'quickWheel', tattle: 'tattleWheel', gesture: 'gestureWheel', dance: 'danceWheel',
+  chat: 'chat', help: 'help', takeover: 'takeover', bless: 'bless', tut: 'tut', parchment: 'parchment', summon: 'summon',
+  pin: 'pin', playDead: 'playDead', lockNext: 'lockNext', lockPrev: 'lockPrev',
+};
+/** These work whenever a match is on, the role card and the reading included. */
+const ANY_PHASE: ReadonlySet<ControlId> = new Set<ControlId>(['help', 'takeover']);
+/** Buttons that steer Grandma's open parchment instead of doing their usual job. */
+const PARCHMENT_NAV = new Map<number, Action>([[PAD.up, 'navUp'], [PAD.down, 'navDown'], [PAD.left, 'navLeft'], [PAD.right, 'navRight'], [PAD.east, 'parchment'], [PAD.menuL, 'parchment']]);
 
-const GAME_KEYS = new Set([
-  'Tab', 'Space', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyE', 'KeyG', 'KeyQ', 'KeyT', 'KeyR', 'KeyC', 'KeyV', 'KeyB', 'KeyH', 'KeyZ', 'KeyX',
-]);
+/** Keys the page would act on itself (scroll, move focus, open a menu) if the game let it, bound or not. */
+const PAGE_KEYS = new Set(['Tab', 'Space', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash', 'Backspace']);
 
 export class Input {
   /**
@@ -75,22 +78,24 @@ export class Input {
   padSensitivity = 2.8;
   invertY = false;
   onAction: (a: Action, down: boolean) => void = () => {};
-  /** Last input device used (for on-screen prompts). */
-  lastDevice: 'kbm' | 'pad' = 'kbm';
 
+  private bindings: Bindings = DEFAULT_KEYS;
+  private maps: Record<Role, Map<string, ControlId>> = { cousin: keyMap(DEFAULT_KEYS, 'cousin'), grandma: keyMap(DEFAULT_KEYS, 'grandma') };
+  private pads: Record<Role, Map<number, ControlId>> = { cousin: padMap('cousin'), grandma: padMap('grandma') };
+  /** Keys and mouse buttons down now ('KeyW', 'Mouse0'). */
   private keys = new Set<string>();
-  private mouse = 0;
   /** Presses since the last InputMsg, so a tap shorter than one tick still counts. */
   private latchKeys = new Set<string>();
-  private latchMouse = 0;
-  private latchPad: boolean[] = [];
+  private latchPad = new Set<number>();
+  /** The digit pressed since the wheel opened (not the one that opened it, if a wheel is bound to one). */
+  private picked = 0;
   private seq = 0;
   private padButtons: boolean[] = [];
   private padAxes: number[] = [0, 0, 0, 0];
+  /** What each controller button down now was told to do, so letting go undoes exactly that. */
+  private padDid = new Map<number, Action | 'whisper'>();
   /** L3 toggles running until the stick is released. */
   private padRun = false;
-  /** Push-to-talk key (KeyboardEvent.code), from the settings. */
-  private talkKey = 'KeyB';
   /** The push-to-talk key is down (we told the voice to transmit). */
   private talkDown = false;
   /** Whisper is on (we told the voice to whisper). */
@@ -101,19 +106,27 @@ export class Input {
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     // Focus gone (Alt+Tab, a notification) or the tab hidden: the key-ups will
     // never arrive here, so let go of everything now, the open mic included.
-    window.addEventListener('blur', () => { this.clear(); this.releaseTalk(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.clear(); this.releaseTalk(); } });
+    window.addEventListener('blur', () => this.drop());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.drop(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || Input.blocked) return;
+      // The middle button would start scrolling, the side buttons leave the page.
+      if (e.button !== 0) e.preventDefault();
       if (!this.locked) {
         if (!this.lookFrozen && !this.parchmentOpen) this.requestLock();
         return;
       }
-      this.mouse |= 1 << e.button;
-      this.latchMouse |= 1 << e.button;
-      this.lastDevice = 'kbm';
+      const code = `Mouse${e.button}`;
+      if (code !== this.bindings.talk) this.press(code);
     });
-    window.addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); });
+    // Push-to-talk on a mouse button works on every screen, like its key.
+    window.addEventListener('mousedown', (e) => { if (`Mouse${e.button}` === this.bindings.talk) this.talkEvent(e, true); });
+    window.addEventListener('mouseup', (e) => {
+      const code = `Mouse${e.button}`;
+      if (e.button > 2 && this.active) e.preventDefault();
+      if (code === this.bindings.talk) this.talkEvent(e, false);
+      else this.release(code);
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
       if (!this.active || !this.locked || Input.blocked) return;
@@ -128,19 +141,27 @@ export class Input {
     });
     window.addEventListener('wheel', (e) => {
       if (!this.active || this.typing || this.parchmentOpen || Input.blocked) return;
-      if (e.deltaY > 0) this.onAction('lockNext', true);
-      else if (e.deltaY < 0) this.onAction('lockPrev', true);
+      if (e.deltaY === 0) return;
+      const code = e.deltaY > 0 ? 'WheelDown' : 'WheelUp';
+      this.press(code);
+      this.release(code);
     }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { if (!this.locked) this.mouse = 0; });
+    document.addEventListener('pointerlockchange', () => {
+      if (!this.locked) for (const k of [...this.keys]) if (k.startsWith('Mouse')) this.release(k);
+    });
   }
 
-  /** Apply player settings (look sensitivity, invert Y, push-to-talk key). */
+  /** Apply player settings (look sensitivity, invert Y, the keys). */
   applySettings(s: SettingsData): void {
     this.sensitivity = 0.0024 * s.mouseSensitivity;
     this.padSensitivity = 2.8 * s.padSensitivity;
     this.invertY = s.invertY;
-    if (s.pushToTalkKey !== this.talkKey) this.releaseTalk();
-    this.talkKey = s.pushToTalkKey;
+    if (s.keys === this.bindings) return;
+    // Whatever is held was held under the old keys: let go of it all.
+    if (s.keys.talk !== this.bindings.talk) this.releaseTalk();
+    this.clear();
+    this.bindings = s.keys;
+    this.maps = { cousin: keyMap(s.keys, 'cousin'), grandma: keyMap(s.keys, 'grandma') };
   }
 
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
@@ -163,10 +184,17 @@ export class Input {
    */
   clear(): void {
     this.keys.clear();
-    this.mouse = 0;
     this.latchKeys.clear();
-    this.latchMouse = 0;
+    this.latchPad.clear();
+    this.padRun = false;
     this.setWhisper(false);
+  }
+
+  /** Focus gone (Alt+Tab, a notification) or the tab hidden: the key-ups will never arrive here, so let go of everything now, the open mic included. */
+  private drop(): void {
+    this.clear();
+    this.releaseTalk();
+    this.onAction('dropped', true);
   }
 
   /** Stop transmitting if push-to-talk is held (focus lost, chat box opened, key changed). */
@@ -186,30 +214,66 @@ export class Input {
 
   private onKey(e: KeyboardEvent, down: boolean): void {
     const code = e.code;
-    // The push-to-talk key is chosen in the settings; it is only ever push-to-talk
-    // (never also a held movement or action key), and it works on every screen.
-    if (code === this.talkKey) { this.talkKeyEvent(e, down); return; }
-    if (!down) {
-      // A release always counts, whatever the phase, so nothing stays held.
-      this.keys.delete(code);
-      if (code === 'AltLeft') this.setWhisper(false);
-    }
+    if (down && typeof e.key === 'string') labels.learn(e);
+    // The push-to-talk key is only ever push-to-talk, and it works on every screen.
+    if (code && code === this.bindings.talk) { this.talkEvent(e, down); return; }
+    // A release always counts, whatever the phase, so nothing stays held.
+    if (!down) { this.release(code); return; }
     if (this.typing) return;
+    const id = this.maps[this.role].get(code);
     if (!this.active) {
-      // Role card, reading, vote, results: H still shows the controls.
-      if (down && !e.repeat && code === 'KeyH' && !Input.blocked && !isTextEntry(e.target)) this.onAction('help', true);
+      // Role card, reading, vote, results: the controls card still opens, and a cousin can still step in for Nana.
+      const act = id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
+      if (act && !Input.blocked && !isTextEntry(e.target)) {
+        e.preventDefault();
+        if (!e.repeat) this.onAction(act, true);
+      }
       return;
     }
-    if (down && Input.blocked) return;
-    if (GAME_KEYS.has(code) || (e.ctrlKey && /^Key[A-Z]$/.test(code) && code !== 'KeyW')) e.preventDefault();
-    if (down && e.repeat) return;
-    this.lastDevice = 'kbm';
-    if (down) { this.keys.add(code); this.latchKeys.add(code); }
-    this.keyAction(code, down);
+    if (Input.blocked) return;
+    if (id || PAGE_KEYS.has(code) || (e.ctrlKey && /^Key[A-Z]$/.test(code) && code !== 'KeyW')) e.preventDefault();
+    if (e.repeat) return;
+    this.press(code);
+  }
+
+  /** A key or mouse button went down in play. */
+  private press(code: string): void {
+    labels.set({ device: 'kbm' });
+    this.keys.add(code);
+    this.latchKeys.add(code);
+    // With a wheel open the digits pick from it, whatever else they are bound to.
+    if (/^Digit[1-8]$/.test(code) && this.lookFrozen) {
+      this.picked = Number(code.slice(5));
+      this.onAction('select', true);
+      this.picked = 0;
+      return;
+    }
+    if (code === 'Escape') { this.onAction('back', true); return; }
+    const id = this.maps[this.role].get(code);
+    if (id === 'whisper') this.setWhisper(true);
+    else if (id && ACTIONS[id]) this.onAction(ACTIONS[id], true);
+  }
+
+  private release(code: string): void {
+    if (!this.keys.delete(code)) return;
+    const id = this.maps[this.role].get(code);
+    if (id === 'whisper') this.setWhisper(this.isDown('whisper'));
+    else if (id && ACTIONS[id] && !this.typing) this.onAction(ACTIONS[id], false);
+  }
+
+  /** Is anything that works this control down (or, with `latched`, was it since the last tick)? */
+  private isDown(id: ControlId, latched = false): boolean {
+    const map = this.maps[this.role], pad = this.pads[this.role];
+    for (const k of this.keys) if (map.get(k) === id) return true;
+    for (const [i, c] of pad) if (c === id && (this.padButtons[i] || (latched && this.latchPad.has(i)))) return true;
+    if (latched) for (const k of this.latchKeys) if (map.get(k) === id) return true;
+    return false;
   }
 
   /** Push-to-talk: down talks unless typing in a text field; up always stops. */
-  private talkKeyEvent(e: KeyboardEvent, down: boolean): void {
+  private talkEvent(e: KeyboardEvent | MouseEvent, down: boolean): void {
+    // The side buttons go back and forward a page, on any screen.
+    if ('button' in e && e.button > 0) e.preventDefault();
     if (!down) {
       if (this.active) e.preventDefault();
       this.releaseTalk();
@@ -218,124 +282,89 @@ export class Input {
     if (this.typing || isTextEntry(e.target)) return;
     // In a match the key is the game's alone (no page scroll, no button press).
     if (this.active) e.preventDefault();
-    if (e.repeat || this.talkDown) return;
+    if ((e as KeyboardEvent).repeat || this.talkDown) return;
     this.talkDown = true;
-    if (this.active) this.lastDevice = 'kbm';
+    if (this.active) labels.set({ device: 'kbm' });
     this.onAction('talk', true);
   }
 
-  private keyAction(code: string, down: boolean): void {
-    const g = this.role === 'grandma';
-    const act = (a: Action) => this.onAction(a, down);
-    switch (code) {
-      case 'KeyQ': act(g ? 'tut' : 'quickWheel'); break;
-      case 'KeyV': if (g) act('quickWheel'); break;
-      case 'KeyT': if (!g) act('tattleWheel'); break;
-      case 'KeyZ': act('gestureWheel'); break;
-      case 'KeyX': act('danceWheel'); break;
-      case 'KeyE': if (g) act('bless'); break;
-      case 'Tab': if (g) act('parchment'); break;
-      case 'KeyR': if (g) act('summon'); break;
-      case 'KeyC': if (g) act('pin'); break;
-      case 'KeyG': if (g) act('playDead'); break;
-      case 'Enter': case 'NumpadEnter': act('chat'); break;
-      case 'AltLeft': this.setWhisper(down); break;
-      case 'KeyH': act('help'); break;
-      case 'Escape': act('back'); break;
-      default:
-        if (/^Digit[1-8]$/.test(code) && down) this.onAction('select', true);
-        break;
-    }
-  }
-
-  /** Digit key currently held 1..8 (for picking wheel entries directly), or 0. */
-  digit(): number {
-    for (let i = 1; i <= 8; i++) if (this.keys.has(`Digit${i}`)) return i;
-    return 0;
-  }
+  /** The wheel entry a digit key has picked, 1..8, or 0. */
+  digit(): number { return this.picked; }
 
   /** Per-frame: poll the gamepad, apply right-stick look. */
   frame(dt: number): void {
-    const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-    let gp: Gamepad | null = null;
-    for (const p of pads) if (p && p.connected) { gp = p; break; }
-    if (!gp) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; return; }
+    const found = (typeof navigator.getGamepads === 'function' ? [...navigator.getGamepads()] : []).filter((p): p is Gamepad => !!p?.connected);
+    // Prefer one whose buttons the browser knows the places of.
+    const gp = found.find((p) => p.mapping === 'standard') ?? found[0];
+    if (!gp) {
+      if (this.padButtons.length) this.padGone();
+      return;
+    }
     const buttons = gp.buttons.map((b) => b.pressed || b.value > 0.5);
-    const axes = [0, 1, 2, 3].map((i) => deadzone(gp!.axes[i] ?? 0));
-    if (buttons.some(Boolean) || axes.some((a) => a !== 0)) this.lastDevice = 'pad';
+    const axes = [0, 1, 2, 3].map((i) => deadzone(gp.axes[i] ?? 0));
+    if (buttons.some(Boolean) || axes.some((a) => a !== 0)) labels.set({ device: 'pad' });
     const prev = this.padButtons;
     this.padButtons = buttons;
     this.padAxes = axes;
     if (Math.hypot(axes[0], axes[1]) < 0.2) this.padRun = false;
-    if (!this.active || this.typing || Input.blocked) return;
     for (let i = 0; i < buttons.length; i++) {
-      if (buttons[i] && !(prev[i] ?? false)) this.latchPad[i] = true;
-      if (buttons[i] !== (prev[i] ?? false)) this.padAction(i, buttons[i]);
+      if (buttons[i] === (prev[i] ?? false)) continue;
+      if (buttons[i]) this.padPress(i); else this.padRelease(i);
     }
+    if (!this.active || this.typing || Input.blocked) return;
     if (this.lookFrozen) {
       if (Math.hypot(axes[2], axes[3]) > 0.5) { this.cursor.x = axes[2] * 120; this.cursor.y = axes[3] * 120; }
     } else if (!this.parchmentOpen) {
       this.yaw -= axes[2] * this.padSensitivity * dt;
-      this.pitch = clamp(this.pitch - axes[3] * this.padSensitivity * 0.7 * dt, -1.25, 1.25);
+      this.pitch = clamp(this.pitch - (this.invertY ? -1 : 1) * axes[3] * this.padSensitivity * 0.7 * dt, -1.25, 1.25);
     }
   }
 
-  /**
-   * Controller layout from the design doc. Cousin: L3 run (toggle), B sneak,
-   * A jump, RT grab, RB throw, X shove, Y interact, D-down plant, LB
-   * compliment wheel, D-up tattle, D-left gestures, D-right dances, LT
-   * whisper. Grandma: RB Bless, LB Tut, D-left/right lock, View parchment, RT
-   * cane, LT hearing aid, Y spectacles, B summon, X pin, D-up play dead, R3 quick-chat wheel,
-   * L3 gestures, D-down dances.
-   */
-  private padAction(i: number, down: boolean): void {
-    const g = this.role === 'grandma';
-    const act = (a: Action) => this.onAction(a, down);
-    if (this.parchmentOpen) {
-      if (i === PAD.UP) act('navUp');
-      else if (i === PAD.DOWN) act('navDown');
-      else if (i === PAD.LEFT) act('navLeft');
-      else if (i === PAD.RIGHT) act('navRight');
-      else if (i === PAD.B || i === PAD.BACK) { if (down) this.onAction('parchment', true); }
+  /** The controller was unplugged, or its batteries died: nothing it held is held any more, and the prompts go back to keys. */
+  private padGone(): void {
+    this.padButtons = [];
+    this.padAxes = [0, 0, 0, 0];
+    this.latchPad.clear();
+    this.padDid.clear();
+    this.padRun = false;
+    this.setWhisper(this.isDown('whisper'));
+    const inUse = labels.device === 'pad';
+    labels.set({ device: 'kbm' });
+    if (inUse) this.onAction('padLost', true);
+  }
+
+  private padPress(i: number): void {
+    const id = this.pads[this.role].get(i);
+    if (this.typing || Input.blocked) return;
+    if (!this.active) {
+      const act = id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
+      if (act) { this.padDid.set(i, act); this.onAction(act, true); }
       return;
     }
-    if (g) {
-      switch (i) {
-        case PAD.RB: act('bless'); break;
-        case PAD.LB: act('tut'); break;
-        case PAD.BACK: act('parchment'); break;
-        case PAD.B: act('summon'); break;
-        case PAD.X: act('pin'); break;
-        case PAD.UP: act('playDead'); break;
-        case PAD.R3: act('quickWheel'); break;
-        case PAD.L3: act('gestureWheel'); break;
-        case PAD.DOWN: act('danceWheel'); break;
-        case PAD.LEFT: if (down) this.onAction('lockPrev', true); break;
-        case PAD.RIGHT: if (down) this.onAction('lockNext', true); break;
-        case PAD.START: if (down) this.onAction('help', true); break;
-        default: break;
-      }
-    } else {
-      switch (i) {
-        case PAD.LB: act('quickWheel'); break;
-        case PAD.UP: act('tattleWheel'); break;
-        case PAD.LEFT: act('gestureWheel'); break;
-        case PAD.RIGHT: act('danceWheel'); break;
-        case PAD.LT: this.setWhisper(down); break;
-        case PAD.L3: if (down) this.padRun = !this.padRun; break;
-        case PAD.START: if (down) this.onAction('help', true); break;
-        case PAD.BACK: if (down) this.onAction('takeover', true); break;
-        default: break;
-      }
+    if (this.parchmentOpen) {
+      const nav = PARCHMENT_NAV.get(i);
+      if (nav) this.onAction(nav, true);
+      return;
     }
+    this.latchPad.add(i);
+    if (id === 'run') this.padRun = !this.padRun;
+    else if (id === 'whisper') { this.padDid.set(i, 'whisper'); this.setWhisper(true); }
+    else if (id && ACTIONS[id]) { this.padDid.set(i, ACTIONS[id]); this.onAction(ACTIONS[id], true); }
+  }
+
+  private padRelease(i: number): void {
+    const did = this.padDid.get(i);
+    this.padDid.delete(i);
+    if (did === 'whisper') this.setWhisper(this.isDown('whisper'));
+    else if (did) this.onAction(did, false);
   }
 
   /** Current analog move (camera space). */
   move(): { x: number; z: number } {
     if (this.typing || !this.active || Input.blocked) return { x: 0, z: 0 };
-    const k = (c: string) => (this.keys.has(c) ? 1 : 0);
-    let x = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + this.padAxes[0];
-    let z = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown') - this.padAxes[1];
+    const k = (id: ControlId) => (this.isDown(id) ? 1 : 0);
+    let x = k('right') - k('left') + this.padAxes[0];
+    let z = k('forward') - k('back') - this.padAxes[1];
     x = clamp(x, -1, 1);
     z = clamp(z, -1, 1);
     const len = Math.hypot(x, z);
@@ -343,17 +372,14 @@ export class Input {
     return { x, z };
   }
 
-  /** Whisper held (Left Alt / RB). */
+  /** Whisper held. */
   whispering(): boolean {
-    return !this.typing && (this.keys.has('AltLeft') || (this.role === 'cousin' && this.pb(PAD.LT)));
+    return !this.typing && this.isDown('whisper');
   }
-
-  private pb(i: number): boolean { return (this.padButtons[i] ?? false) || (this.latchPad[i] ?? false); }
 
   /** Build the InputMsg for this tick. Buttons are "held" booleans. */
   build(): InputMsg {
-    const k = (c: string) => !this.typing && (this.keys.has(c) || this.latchKeys.has(c));
-    const m = (b: number) => !this.typing && ((this.mouse | this.latchMouse) & (1 << b)) !== 0;
+    const k = (id: ControlId) => !this.typing && this.isDown(id, true);
     const mv = this.move();
     const g = this.role === 'grandma';
     const wheel = this.lookFrozen;
@@ -363,19 +389,19 @@ export class Input {
       move: mv,
       yaw: this.yaw,
       pitch: this.pitch,
-      run: !g && (k('ShiftLeft') || k('ShiftRight') || this.padRun),
-      sneak: !g && (k('ControlLeft') || k('ControlRight') || k('KeyC') || this.pb(PAD.B)),
-      jump: !g && (k('Space') || this.pb(PAD.A)),
+      // On a controller running is a toggle, not held.
+      run: !g && !this.typing && (this.padRun || [...this.keys].some((c) => this.maps.cousin.get(c) === 'run')),
+      sneak: !g && k('sneak'),
+      jump: !g && k('jump'),
       whisper: this.whispering(),
-      primary: !wheel && (m(0) || this.pb(PAD.RT)),
-      secondary: !wheel && (m(2) || this.pb(g ? PAD.LT : PAD.RB)),
-      shove: k('KeyF') || this.pb(g ? PAD.Y : PAD.X),
-      interact: !g && (k('KeyE') || this.pb(PAD.Y)),
-      plant: !g && (k('KeyG') || this.pb(PAD.DOWN)),
+      primary: !wheel && k(g ? 'cane' : 'grab'),
+      secondary: !wheel && k(g ? 'aid' : 'throw'),
+      shove: k(g ? 'specs' : 'shove'),
+      interact: !g && k('interact'),
+      plant: !g && k('plant'),
     };
     this.latchKeys.clear();
-    this.latchMouse = 0;
-    this.latchPad = [];
+    this.latchPad.clear();
     if (!this.active || Input.blocked) {
       msg.move = { x: 0, z: 0 };
       msg.run = msg.sneak = msg.jump = msg.primary = msg.secondary = msg.shove = msg.interact = msg.plant = false;

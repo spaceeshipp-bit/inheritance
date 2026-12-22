@@ -6,6 +6,8 @@
 // per-address limits then use X-Forwarded-For (see server/limits.ts).
 // INHERITANCE_NETSIM=<rtt ms>,<jitter ms>,<loss %> (e.g. 150,20,2) delays every
 // connection as a slow, lossy network would (testing only; see shared/netsim.ts).
+// TURN_URLS, TURN_SECRET (or TURN_SECRET_FILE), TURN_TTL and VOICE_RELAY_ONLY set up a
+// voice relay (see server/turn.ts and the README).
 // INHERITANCE_METRICS=<file> sets where playtest records go, one JSON line per
 // finished match and per survey answer (default data/playtests.jsonl; "off" = none).
 import { existsSync, statSync, createReadStream } from 'node:fs';
@@ -19,6 +21,7 @@ import { NetLink, parseNetSim, type NetSimConfig } from '../shared/netsim.js';
 import { CLOSE_CODES, type ServerMsg } from '../shared/protocol.js';
 import { clientAddress, limitsWith, trustProxyHops, type Limits } from './limits.js';
 import { RoomManager, type Session } from './room.js';
+import { turnFromEnv, type TurnConfig } from './turn.js';
 import { MAX_FRAME_BYTES } from './validate.js';
 
 export interface ServerOptions {
@@ -41,6 +44,8 @@ export interface ServerOptions {
   netsim?: NetSimConfig;
   /** Append playtest records to this JSON-lines file (INHERITANCE_METRICS). Off when unset. */
   metricsFile?: string;
+  /** A TURN relay for voice (TURN_URLS and the rest). None when unset: players connect directly. */
+  turn?: TurnConfig | null;
 }
 
 /** A sink that appends each record as one JSON line, in order, creating the folder first. */
@@ -104,7 +109,7 @@ export function startServer(opts: ServerOptions = {}): Promise<ServerHandle> {
   const limits = limitsWith(opts.limits);
   const trustHops = Math.max(0, Math.floor(opts.trustProxy ?? 0));
   const record = opts.metricsFile ? jsonLines(opts.metricsFile, log) : undefined;
-  const rooms = new RoomManager({ fast: opts.fast, visitSeconds: opts.visitSeconds, botsIdle: opts.botsIdle, seed: opts.seed, log, limits, record });
+  const rooms = new RoomManager({ fast: opts.fast, visitSeconds: opts.visitSeconds, botsIdle: opts.botsIdle, seed: opts.seed, log, limits, record, turn: opts.turn });
   const defaultDir = path.resolve(here, '../dist/client');
   const dirCandidate = opts.staticDir ?? defaultDir;
   const staticDir = existsSync(path.join(dirCandidate, 'index.html')) ? dirCandidate : null;
@@ -252,7 +257,14 @@ if (isMain) {
   const metricsEnv = process.env.INHERITANCE_METRICS;
   const metricsFile = metricsEnv === 'off' ? undefined : metricsEnv || 'data/playtests.jsonl';
   if (metricsFile) console.log(`[server] playtest records go to ${metricsFile} (INHERITANCE_METRICS=off to stop)`);
-  startServer({ port, fast: process.env.INHERITANCE_FAST === '1', visitSeconds, trustProxy, netsim, metricsFile }).then((h) => {
+  let turn: TurnConfig | null = null;
+  try { turn = turnFromEnv(process.env); } catch (err) {
+    // Better no server than one that hands out addresses it was told to hide.
+    console.error(`[server] the voice relay is not set up right: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+  if (turn) console.log(`[server] voice relay: ${turn.urls.join(', ')}${turn.relayOnly ? ' (relay only: players never connect directly)' : ''}`);
+  startServer({ port, turn, fast: process.env.INHERITANCE_FAST === '1', visitSeconds, trustProxy, netsim, metricsFile }).then((h) => {
     const stop = (): void => { void h.close().then(() => process.exit(0)); };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);

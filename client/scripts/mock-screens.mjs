@@ -1,6 +1,7 @@
 // Screenshots of the client against the offline dev mock (no server needed).
 // Usage: npx vite --port 4xxxx &  then  node client/scripts/mock-screens.mjs http://localhost:4xxxx [filter]
-// Writes tests/e2e/screenshots/mock-*.png (scenes marked size 800 also at 1280x800 as mock-*-800.png).
+// Writes tests/e2e/screenshots/mock-*.png (scenes marked size 800 also at 1280x800 as mock-*-800.png, 1080 at 1920x1080).
+// Scenes marked `pad` play with a pretend controller: window.__pad(button, down) presses it.
 // Pages use the low graphics preset (?gfx=low): software WebGL here has no GPU. One page at a time.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -23,6 +24,14 @@ const tap = async (page, key, ms = 90) => { await page.keyboard.down(key); await
 /** Dismiss the first coaching tip (Q opens and closes the compliment wheel). */
 const dismissNanaTip = async (page) => { await tap(page, 'KeyQ', 150); await sleep(300); };
 
+/** A standard controller, plugged in and nudged once so the prompts are its. */
+function pretendPad() {
+  const pad = { connected: true, mapping: 'standard', index: 0, id: 'Pretend pad', axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+  navigator.getGamepads = () => [pad];
+  window.__pad = (i, down) => { pad.buttons[i] = { pressed: down, value: down ? 1 : 0 }; };
+  setInterval(() => { pad.axes[3] = 0.3; setTimeout(() => { pad.axes[3] = 0; }, 60); }, 700);
+}
+
 const scenes = [
   { name: 'title', url: '/', sizes: [720, 800], run: async () => { await sleep(1500); } },
   {
@@ -30,9 +39,43 @@ const scenes = [
       await sleep(1200); await p.click('.gear-btn'); await visible(p, '.settings-card'); await sleep(400);
     },
   },
+  {
+    // Changing the keys: waiting for one, then after a swap and a key given away.
+    name: 'settings-keys', url: '/', sizes: [720, 1080], run: async (p, shot) => {
+      await sleep(1200); await p.click('.gear-btn'); await p.locator('.settings-card').getByText('Change the keys').click(); await sleep(300); await shot('settings-keys-open');
+      await p.click('[data-control=shove]:visible'); await sleep(200); await shot('settings-keys-waiting');
+      await p.keyboard.press('KeyG'); await sleep(200);
+      await p.click('[data-control=dance]:visible'); await p.keyboard.press('KeyV'); await sleep(200); await shot('settings-keys-swapped');
+      await p.click('[data-control=interact]:visible'); await p.keyboard.press('Backspace'); await sleep(200);
+    },
+  },
+  {
+    // The controls card and the HUD with keys changed: every prompt follows.
+    name: 'keys-changed', url: '/?mock=cousin&lineup=1&near=1', sizes: [720, 1080], run: async (p, shot) => {
+      await waitPhase(p, 'visit'); await setView(p, 0, -0.12);
+      await p.evaluate(() => { const s = window.__inh.settings; s.set({ keys: { ...s.get().keys, shove: 'Mouse3', compliment: 'CapsLock', interact: 'ShiftRight', tattle: '', help: 'F1' } }); });
+      await sleep(1500); await shot('keys-changed-hud');
+      await tap(p, 'F1'); await sleep(300);
+    },
+  },
+  { name: 'controls-cousin', url: '/?mock=cousin&lineup=1&near=1', sizes: [720, 1080], run: async (p) => { await waitPhase(p, 'visit'); await sleep(1500); await tap(p, 'KeyH'); await sleep(300); } },
+  { name: 'controls-grandma', url: '/?mock=grandma&lineup=1', sizes: [720, 1080], run: async (p) => { await waitPhase(p, 'visit'); await sleep(1500); await tap(p, 'KeyH'); await sleep(300); } },
+  {
+    name: 'pad-cousin', url: '/?mock=cousin&lineup=1&near=1', sizes: [720, 1080], pad: true, run: async (p, shot) => {
+      await waitPhase(p, 'visit'); await setView(p, 0, -0.12); await sleep(1500); await shot('pad-cousin-hud');
+      await p.evaluate(() => window.__pad(9, true)); await sleep(150); await p.evaluate(() => window.__pad(9, false)); await sleep(300);
+    },
+  },
+  {
+    name: 'pad-grandma', url: '/?mock=grandma&lineup=1', sizes: [720, 1080], pad: true, run: async (p, shot) => {
+      await waitPhase(p, 'visit'); await sleep(1500); await shot('pad-grandma-hud');
+      await p.evaluate(() => window.__pad(9, true)); await sleep(150); await p.evaluate(() => window.__pad(9, false)); await sleep(300);
+    },
+  },
+  { name: 'pad-reveal', url: '/?mock=grandma&phase=roles', pad: true, run: async (p) => { await visible(p, '.phase-card.reveal'); await sleep(1200); } },
   { name: 'lobby', url: '/?mock=cousin&phase=lobby', run: async () => { await sleep(1500); } },
-  { name: 'cousin-reveal', url: '/?mock=cousin&phase=roles', sizes: [720, 800], run: async (p) => { await visible(p, '.phase-card.reveal'); await sleep(1200); } },
-  { name: 'grandma-reveal', url: '/?mock=grandma&phase=roles', sizes: [720, 800], run: async (p) => { await visible(p, '.phase-card.reveal'); await sleep(1200); } },
+  { name: 'cousin-reveal', url: '/?mock=cousin&phase=roles', sizes: [720, 800, 1080], run: async (p) => { await visible(p, '.phase-card.reveal'); await sleep(1200); } },
+  { name: 'grandma-reveal', url: '/?mock=grandma&phase=roles', sizes: [720, 800, 1080], run: async (p) => { await visible(p, '.phase-card.reveal'); await sleep(1200); } },
   {
     name: 'cousin-visit', url: '/?mock=cousin', sizes: [720, 800], run: async (p) => {
       await waitPhase(p, 'visit'); await sleep(9500);
@@ -257,7 +300,8 @@ for (const s of scenes) {
   if (filter && !s.name.includes(filter)) continue;
   for (const h of s.sizes ?? [720]) {
     const suffix = h === 720 ? '' : `-${h}`;
-    const page = await browser.newPage({ viewport: { width: 1280, height: h } });
+    const page = await browser.newPage({ viewport: { width: h === 1080 ? 1920 : 1280, height: h } });
+    if (s.pad) await page.addInitScript(pretendPad);
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

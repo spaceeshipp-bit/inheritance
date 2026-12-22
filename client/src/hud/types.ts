@@ -17,6 +17,8 @@ export interface HudFrame {
   /** Own voice level 0..1. */
   talking: number;
   micOk: boolean;
+  /** The voice relay cannot be reached: nobody can be heard. */
+  voiceDown: boolean;
   /** Seconds left on the cousin's shove cooldown (client-side). */
   shoveCd: number;
   /** Grandma: Bless/Tut target and how it was chosen. */

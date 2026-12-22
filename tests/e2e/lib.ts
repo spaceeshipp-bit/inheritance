@@ -19,6 +19,8 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { build } from 'vite';
 import { findPath } from '../../server/nav.js';
 import { startServer, type ServerHandle } from '../../server/index.js';
+import type { TurnConfig } from '../../server/turn.js';
+import { COUSIN, TICK_HZ } from '../../shared/constants.js';
 import type { CharSnap, Phase, PropSnap, Vec3 } from '../../shared/types.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,12 +63,12 @@ export async function buildClient(): Promise<string> {
   return out;
 }
 
-export async function startGameServer(opts: { visitSeconds?: number; seed?: number; botsIdle?: boolean } = {}): Promise<ServerHandle> {
+export async function startGameServer(opts: { visitSeconds?: number; seed?: number; botsIdle?: boolean; turn?: TurnConfig } = {}): Promise<ServerHandle> {
   const staticDir = await buildClient();
   for (let i = 0; i < 10; i++) {
     const port = 40000 + Math.floor(Math.random() * 10000);
     try {
-      return await startServer({ port, staticDir, quiet: true, fast: true, visitSeconds: opts.visitSeconds, seed: opts.seed, botsIdle: opts.botsIdle });
+      return await startServer({ port, staticDir, quiet: true, fast: true, visitSeconds: opts.visitSeconds, seed: opts.seed, botsIdle: opts.botsIdle, turn: opts.turn });
     } catch { /* port in use: try another */ }
   }
   throw new Error('could not bind a port for the game server');
@@ -148,33 +150,98 @@ function installRecorder(): void {
 }
 
 /**
- * In-page steering for tests: while `__steerPts` holds waypoints, every frame
- * turns the camera (input.yaw) toward the next one from our latest snapshot
- * position. Turning happens at frame rate in the page; the test holds the real
- * W key from Node.
+ * A pretend controller (standard mapping), read by the game through the real
+ * Gamepad API. `__pad` works it: buttons, sticks, and pulling the plug.
+ */
+function installPad(): void {
+  const blank = () => ({ pressed: false, touched: false, value: 0 });
+  const pad = { connected: true, mapping: 'standard', index: 0, id: 'Pretend controller', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, blank) };
+  let plugged = false;
+  navigator.getGamepads = () => (plugged ? [pad] : [null, null, null, null]) as unknown as (Gamepad | null)[];
+  (window as unknown as { __pad: unknown }).__pad = {
+    plug: (on: boolean) => { plugged = on; pad.buttons = pad.buttons.map(blank); pad.axes = [0, 0, 0, 0]; },
+    button: (i: number, on: boolean) => { pad.buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 }; },
+    axes: (a: number[]) => { pad.axes = a; },
+  };
+}
+
+/** Where a walk is going: the waypoints left, the goal, and how close counts as there. */
+interface Steer { pts: { x: number; z: number }[]; goal: { x: number; z: number }; within: number; run: boolean }
+
+/**
+ * In-page walking for tests. While `__steer` is set, every frame, just before
+ * the game's own, this looks at where our character is, turns the camera
+ * (input.yaw) toward the next waypoint, and decides how to hold the walking keys
+ * for the frame to come.
+ *
+ * The game sends its inputs a frame at a time: a frame that took 300 ms sends
+ * nine ticks of whatever is held, more than a metre at a walk. Holding W until
+ * the test (a round trip away) sees him arrive therefore overshoots and orbits
+ * the goal for as long as the machine is busy. So the page judges it instead:
+ * it walks while the coming burst stays short of the next waypoint, sneaks when
+ * only that would, taps W (one tick) when even that is too much, and lets go in
+ * the frame he arrives. The test presses the real W to set off; the page works
+ * W, C and Shift from there through the game's own key listener.
  *
  * It also zeroes mouse-look sensitivity: under pointer lock, Playwright's
  * synthetic mouse buttons arrive with bogus movement jumps (the gap between its
  * cursor and the page's), which would spin the camera. Tests aim with yaw.
  */
-function installSteer(): void {
+function installSteer(opts: { scale: number; speed: { run: number; walk: number; sneak: number }; tickHz: number }): void {
+  interface P { x: number; z: number }
   interface SteerWindow {
-    __steerPts: { x: number; z: number }[] | null;
-    __inh?: { state: { selfId: string; latest(): { chars: { id: string; pos: { x: number; z: number } }[] } | null }; input: { yaw: number; sensitivity: number } };
+    __steer: Steer | null;
+    __thin?: (on: boolean) => void;
+    __inh?: {
+      state: { selfId: string; latest(): { chars: { id: string; state: string; pos: P }[] } | null; predictor: { active: boolean; sample(dt: number): { pos: P } | null } };
+      input: { yaw: number; sensitivity: number; held(code: string): boolean };
+      renderer: { resize(): void; renderer: { setPixelRatio(r: number): void } };
+    };
   }
   const w = window as unknown as SteerWindow;
-  w.__steerPts = null;
+  w.__steer = null;
+  let thinned = false;
+  // Draw small except for screenshots: the pages share one software GPU, and what is on trial is the game, not the fill rate.
+  w.__thin = (on) => {
+    if (!w.__inh) return;
+    thinned = true;
+    if (on) w.__inh.renderer.renderer.setPixelRatio(opts.scale); else w.__inh.renderer.resize();
+  };
+  let last = performance.now();
+  let steering = false;
   const loop = (): void => {
-    const pts = w.__steerPts;
+    const now = performance.now();
+    const burst = Math.max(1, Math.round((Math.min(500, now - last) / 1000) * opts.tickHz)) / opts.tickHz;
+    last = now;
     const inh = w.__inh;
+    if (inh && !thinned) w.__thin?.(true);
     if (inh) inh.input.sensitivity = 0;
-    if (pts && pts.length > 0 && inh) {
-      const s = inh.state;
-      const me = s.latest()?.chars.find((c) => c.id === s.selfId);
-      if (me) {
-        while (pts.length > 1 && Math.hypot(pts[0].x - me.pos.x, pts[0].z - me.pos.z) < 0.4) pts.shift();
-        const t = pts[0];
-        inh.input.yaw = Math.atan2(-(t.x - me.pos.x), -(t.z - me.pos.z));
+    const key = (code: string, on: boolean): void => {
+      if (inh && inh.input.held(code) !== on) window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }));
+    };
+    const letGo = (): void => { key('KeyW', false); key('KeyC', false); key('ShiftLeft', false); };
+    const st = w.__steer;
+    const me = inh && st ? inh.state.latest()?.chars.find((c) => c.id === inh.state.selfId) : undefined;
+    if (!st || !inh || !me || me.state !== 'normal') {
+      if (steering) letGo();
+      steering = false;
+    } else {
+      steering = true;
+      const at = inh.state.predictor.active ? inh.state.predictor.sample(0)?.pos ?? me.pos : me.pos;
+      const to = (p: P): number => Math.hypot(p.x - at.x, p.z - at.z);
+      while (st.pts.length > 1 && to(st.pts[0]) < 0.3) st.pts.shift();
+      if (to(st.goal) <= st.within) letGo();
+      else {
+        const next = st.pts[0] ?? st.goal;
+        inh.input.yaw = Math.atan2(-(next.x - at.x), -(next.z - at.z));
+        const room = to(next) + 0.15;
+        const far = to(st.goal) > 1.5;
+        const run = st.run && far && opts.speed.run * burst <= room;
+        const walk = run || (far && opts.speed.walk * burst <= room);
+        key('ShiftLeft', run);
+        key('KeyC', !walk);
+        if (walk || opts.speed.sneak * burst <= room) key('KeyW', true);
+        else { key('KeyW', false); key('KeyW', true); key('KeyW', false); }
       }
     }
     requestAnimationFrame(loop);
@@ -183,6 +250,8 @@ function installSteer(): void {
 }
 
 // ───────────────────────── a player (one browser page) ─────────────────────────
+
+interface PadWindow { __pad: { plug(on: boolean): void; button(i: number, on: boolean): void; axes(a: number[]): void } }
 
 interface InhWindow {
   __inh: {
@@ -209,12 +278,18 @@ export class Player {
    * Open a page. Tests render at the low graphics preset (?gfx=low): this
    * container has no GPU, and software WebGL at full resolution runs at ~2 fps.
    */
-  static async open(browser: Browser, url: string, name: string, tag: string, viewport = { width: 1280, height: 720 }): Promise<Player> {
+  static async open(browser: Browser, url: string, name: string, tag: string, opts: { viewport?: { width: number; height: number }; pad?: boolean; init?: () => void } = {}): Promise<Player> {
+    const viewport = opts.viewport ?? { width: 1280, height: 720 };
     const ctx = await browser.newContext({ viewport });
     // tsx (esbuild keepNames) can wrap functions in __name(...); give the page a no-op.
     await ctx.addInitScript({ content: 'window.__name = window.__name || ((f) => f);' });
     await ctx.addInitScript(installRecorder);
-    await ctx.addInitScript(installSteer);
+    await ctx.addInitScript(installSteer, {
+      scale: Number(process.env.E2E_SCALE ?? 0.12), tickHz: TICK_HZ,
+      speed: { run: COUSIN.runSpeed, walk: COUSIN.walkSpeed, sneak: COUSIN.sneakSpeed },
+    });
+    if (opts.init) await ctx.addInitScript(opts.init);
+    if (opts.pad) await ctx.addInitScript(installPad);
     const page = await ctx.newPage();
     const p = new Player(name, ctx, page, tag);
     page.on('pageerror', (e) => p.errors.push(e.message));
@@ -297,16 +372,20 @@ export class Player {
     await this.setYaw(Math.atan2(-(p.x - me.pos.x), -(p.z - me.pos.z)));
   }
 
-  /** Click the game canvas to take pointer lock (needed for mouse buttons). */
+  /**
+   * Click the game canvas to take pointer lock (needed for mouse buttons). One
+   * click at a time: the lock can take a few frames to come, and a second click
+   * meanwhile would land after it, as a swing of the cane or a grab.
+   */
   async lock(): Promise<boolean> {
-    for (let i = 0; i < 5; i++) {
-      if (await this.ev((w) => w.__inh.input.locked)) return true;
+    const locked = (): Promise<boolean> => this.ev((w) => w.__inh.input.locked);
+    for (let i = 0; i < 3 && !(await locked()); i++) {
       // Park the cursor first: once locked, a cursor jump arrives as a huge mouse-look.
       await this.page.mouse.move(640, 400);
       await this.page.mouse.click(640, 400);
-      await sleep(200);
+      await this.waitFor('pointer lock', locked, 2000, 50);
     }
-    return this.ev((w) => w.__inh.input.locked);
+    return locked();
   }
 
   async tap(key: string, holdMs = 80): Promise<void> {
@@ -321,6 +400,21 @@ export class Player {
     await this.page.mouse.up({ button });
   }
 
+  // The pretend controller (opened with `pad`).
+  async plugPad(on: boolean): Promise<void> { await this.page.evaluate((v) => (window as unknown as PadWindow).__pad.plug(v), on); }
+  async padButton(i: number, on: boolean): Promise<void> { await this.page.evaluate(([b, v]) => (window as unknown as PadWindow).__pad.button(b as number, v as boolean), [i, on]); }
+  async padAxes(lx: number, ly: number, rx = 0, ry = 0): Promise<void> { await this.page.evaluate((a) => (window as unknown as PadWindow).__pad.axes(a), [lx, ly, rx, ry]); }
+  /** Press and let go, each held long enough for a frame to see it (the pad is polled, so a shorter tap is no tap). */
+  async padTap(i: number): Promise<void> {
+    await this.padButton(i, true);
+    await this.frames(2);
+    await this.padButton(i, false);
+    await this.frames(2);
+  }
+  async frames(n: number): Promise<void> {
+    await this.page.evaluate((k) => new Promise<void>((done) => { const f = (left: number): void => { if (left <= 0) done(); else requestAnimationFrame(() => f(left - 1)); }; f(k); }), n);
+  }
+
   /** Hold-Q quick-chat wheel and pick line `n` (1-8) with the number key. */
   async quickChat(n: number, wheelKey = 'q'): Promise<void> {
     await this.page.keyboard.down(wheelKey);
@@ -331,57 +425,62 @@ export class Player {
   }
 
   /**
-   * Walk to a (possibly moving) target with the real W key, routing around
-   * furniture with the bots' path finder; the page steers toward the next
-   * waypoint every frame. Slows to a sneak (C) for the last 1.5 m so it stops
-   * close to the goal. Returns true once within `within` metres (flat).
+   * Walk to a (possibly moving) target, routing round the furniture with the
+   * bots' path finder. The test sets off with the real W key and keeps the route
+   * up to date; the page steers and stops (installSteer). True once he stands
+   * still within `within` metres (flat) by the server's reckoning.
    */
   async walkTo(target: Vec3 | (() => Promise<Vec3 | null>), opts: { within?: number; timeoutMs?: number; run?: boolean } = {}): Promise<boolean> {
     const within = opts.within ?? 0.8;
-    const end = Date.now() + (opts.timeoutMs ?? 20000);
+    const t0 = Date.now(), end = t0 + (opts.timeoutMs ?? 20000);
     const kb = this.page.keyboard;
-    const held = new Set<string>();
-    const hold = async (k: string, on: boolean) => {
-      if (on && !held.has(k)) { await kb.down(k); held.add(k); }
-      if (!on && held.has(k)) { await kb.up(k); held.delete(k); }
-    };
+    const steer = (s: Steer | null): Promise<void> => this.page.evaluate((x) => { (window as unknown as { __steer: unknown }).__steer = x; }, s);
+    const trace: string[] = [];
     let lastPos: Vec3 | null = null;
-    let stuckSince = Date.now();
+    let movedAt = Date.now();
+    let down = false;
     try {
       while (Date.now() < end) {
         const me = await this.me();
         const goal = typeof target === 'function' ? await target() : target;
-        if (!me || !goal) { await sleep(100); continue; }
-        if (me.state !== 'normal') { await hold('KeyW', false); await sleep(150); continue; }
-        const d = Math.hypot(goal.x - me.pos.x, goal.z - me.pos.z);
-        if (d <= within) return true;
-        const path = findPath(me.pos, goal).map((w) => ({ x: w.x, z: w.z }));
-        if (path.length === 0 || Math.hypot(path[path.length - 1].x - goal.x, path[path.length - 1].z - goal.z) > 0.05) path.push({ x: goal.x, z: goal.z });
-        await this.page.evaluate((pts) => { (window as unknown as { __steerPts: unknown }).__steerPts = pts; }, path);
-        await hold('ShiftLeft', !!opts.run && d > 2.5);
-        await hold('KeyC', d < 1.5);
-        await hold('KeyW', true);
-        if (lastPos && Math.hypot(me.pos.x - lastPos.x, me.pos.z - lastPos.z) > 0.1) stuckSince = Date.now();
-        else if (Date.now() - stuckSince > 1500) {
-          // Wedged against something: side-step and try again.
-          const side = Math.random() < 0.5 ? 'KeyA' : 'KeyD';
-          await kb.down(side); await sleep(400); await kb.up(side);
-          stuckSince = Date.now();
+        if (!me || !goal || me.state !== 'normal') { movedAt = Date.now(); await sleep(50); continue; }
+        const d = flat(goal, me.pos);
+        const still = Math.hypot(me.vel.x, me.vel.z) < 0.05;
+        if (d <= within && still) return true;
+        const pts = findPath(me.pos, goal).map((w) => ({ x: w.x, z: w.z }));
+        const last = pts[pts.length - 1];
+        if (!last || Math.hypot(last.x - goal.x, last.z - goal.z) > 0.05) pts.push({ x: goal.x, z: goal.z });
+        trace.push(`${Date.now() - t0} ms at ${me.pos.x.toFixed(2)}, ${me.pos.z.toFixed(2)} v ${Math.hypot(me.vel.x, me.vel.z).toFixed(1)}, ${d.toFixed(2)} m to go by ${pts.map((p) => `${p.x.toFixed(1)}, ${p.z.toFixed(1)}`).join(' > ')}`);
+        await steer({ pts, goal: { x: goal.x, z: goal.z }, within: Math.max(0.1, within - 0.05), run: !!opts.run });
+        if (!down) { down = true; await kb.down('KeyW'); }
+        if (!lastPos || flat(me.pos, lastPos) > 0.1) { movedAt = Date.now(); lastPos = me.pos; }
+        else if (d > within && Date.now() - movedAt > 1500) {
+          // Someone is in the way: side-step and plan again.
+          trace.push('  (stuck: side-step)');
+          await this.tap(Math.random() < 0.5 ? 'KeyA' : 'KeyD', 400);
+          movedAt = Date.now();
         }
-        lastPos = me.pos;
-        await sleep(60);
+        await sleep(50);
       }
+      console.log(`  (${this.tag}: did not get there in ${opts.timeoutMs ?? 20000} ms)\n    ${[...trace.slice(0, 3), '...', ...trace.slice(-12)].join('\n    ')}`);
       return false;
     } finally {
-      for (const k of [...held]) await hold(k, false);
-      await this.page.evaluate(() => { (window as unknown as { __steerPts: unknown }).__steerPts = null; });
+      await steer(null);
+      if (down) await kb.up('KeyW');
     }
   }
 
+  /** A screenshot at the resolution a player on the low preset sees. */
   async shot(label: string): Promise<string> {
     fs.mkdirSync(SHOTS, { recursive: true });
     const file = path.join(SHOTS, `${this.tag}-${String(++this.shotN).padStart(2, '0')}-${label}.png`);
+    const thin = (on: boolean): Promise<void> => this.page.evaluate((v) => new Promise<void>((done) => {
+      (window as unknown as { __thin?: (x: boolean) => void }).__thin?.(v);
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }), on);
+    await thin(false);
     await this.page.screenshot({ path: file });
+    await thin(true);
     return file;
   }
 

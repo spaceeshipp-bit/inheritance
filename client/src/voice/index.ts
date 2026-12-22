@@ -14,11 +14,11 @@
 //
 // Outbound: mic (echo cancellation, noise suppression, AGC) → noise gate or
 // push-to-talk → one shaped send chain per peer. See docs/ARCHITECTURE.md, "Voice".
-import type { RtcSignal } from '../../../shared/protocol.js';
+import type { IceMsg, RtcSignal } from '../../../shared/protocol.js';
 import { dist } from '../../../shared/senses.js';
 import type { Vec3 } from '../../../shared/types.js';
 import { Outbound, type SendDebug } from './mic.js';
-import { Peer, type PeerDebug, type PeerHost } from './peer.js';
+import { Peer, STUN_URL, type PeerDebug, type PeerHost } from './peer.js';
 import { FULL_BAND_HZ, relativeDirection, sendTarget, voiceTarget, type ListenerRole, type VoiceTarget } from './rules.js';
 
 /** Another player, as our snapshot shows them: where their voice comes from, and who they are as a listener. */
@@ -44,6 +44,10 @@ export interface VoiceUpdate {
 export interface VoiceManager {
   start(opts: { selfId: string; send: (to: string, data: RtcSignal) => void }): Promise<{ micOk: boolean }>;
   setPeers(ids: string[]): void;
+  /** The server's voice relay and our credentials for it (sent again as they run out). */
+  setIce(m: IceMsg): void;
+  /** We are meant to go by the relay and have reached nobody for a while: voice is down, and it is not the mic. */
+  relayDown(): boolean;
   handleSignal(from: string, data: RtcSignal): void;
   update(p: VoiceUpdate): void;
   setWhisper(on: boolean): void;
@@ -74,6 +78,9 @@ export interface VoiceDebug {
   peers: Record<string, PeerDebug>;
   /** What we send each peer (their copy of our voice, shaped to what they may hear). */
   sends: Record<string, SendDebug>;
+  /** The relay in use, if the server has one. */
+  relay: { only: boolean; expiresInMs: number } | null;
+  relayDown: boolean;
   /** Recent negotiation / recovery notes, newest last. */
   log: string[];
 }
@@ -86,6 +93,8 @@ declare global {
 const ADHOC_TTL_MS = 15000;
 /** Ignore a snapshot's stale `whispering` this long after the data channel said "stopped" (ms). */
 const WHISPER_RELEASE_GRACE_MS = 600;
+/** Reaching nobody by a relay we may not go without, for this long, means it is down (ms). */
+const RELAY_DOWN_MS = 15000;
 const GESTURES = ['pointerdown', 'keydown', 'touchend', 'mousedown'] as const;
 const AHEAD = { x: 0, y: 0, z: -1 };
 /** Played as it arrives: the sender already shaped it (what Grandma is sent). */
@@ -118,6 +127,11 @@ class Voice implements VoiceManager {
 
   private micDevice = '';
   private outputDevice = '';
+
+  private ice: IceMsg | null = null;
+  private iceUntil = 0;
+  /** Since when nobody at all has been reachable (0: someone is, or there is nobody to reach). */
+  private aloneSince = 0;
 
   constructor() {
     if (typeof window !== 'undefined') window.__voiceDebug = () => this.debug();
@@ -161,6 +175,23 @@ class Voice implements VoiceManager {
     if (this.logLines.length > 60) this.logLines.splice(0, this.logLines.length - 60);
   }
 
+  setIce(m: IceMsg): void {
+    this.ice = m;
+    this.iceUntil = performance.now() + m.expiresIn * 1000;
+    this.note(`voice relay: ${m.servers.flatMap((s) => s.urls).join(', ')}${m.relayOnly ? ' only' : ''}, for ${m.expiresIn} s`);
+    for (const p of this.peers.values()) p.configure();
+  }
+
+  private rtcConfig(): RTCConfiguration {
+    if (!this.ice) return { iceServers: [{ urls: STUN_URL }] };
+    // By the relay alone there is no use for STUN, which only finds out our own address.
+    return this.ice.relayOnly ? { iceServers: this.ice.servers, iceTransportPolicy: 'relay' } : { iceServers: [{ urls: STUN_URL }, ...this.ice.servers] };
+  }
+
+  relayDown(): boolean {
+    return !!this.ice?.relayOnly && this.aloneSince > 0 && performance.now() - this.aloneSince > RELAY_DOWN_MS;
+  }
+
   private host(id: string): PeerHost {
     const ctx = this.ctx!, out = this.out!;
     const send = out.sendFor(id);
@@ -170,6 +201,7 @@ class Voice implements VoiceManager {
       outStream: send.stream,
       outTrack: send.track,
       send: (to, data) => this.send?.(to, data),
+      rtcConfig: () => this.rtcConfig(),
       ourWhisper: () => this.whisper,
       log: (msg) => this.note(msg),
     };
@@ -332,6 +364,7 @@ class Voice implements VoiceManager {
     this.peers.clear();
     this.early = [];
     this.wanted = [];
+    this.aloneSince = 0;
     this.lastUpdate = null;
     this.out?.stop();
     this.out = null;
@@ -352,6 +385,8 @@ class Voice implements VoiceManager {
     this.out?.tick(now);
     if (now - this.lastWatchdog < 1000) return;
     this.lastWatchdog = now;
+    const alone = this.peers.size > 0 && [...this.peers.values()].every((p) => p.pc.connectionState !== 'connected');
+    this.aloneSince = alone ? this.aloneSince || now : 0;
     for (const [id, p] of this.peers) {
       if (p.adhoc && now - p.createdAt > ADHOC_TTL_MS && p.pc.connectionState !== 'connected') {
         p.close();
@@ -360,7 +395,7 @@ class Voice implements VoiceManager {
         this.note(`ad-hoc peer ${id} dropped`);
         continue;
       }
-      p.watchdog(now);
+      p.watchdog(now, !!this.ice);
     }
   }
 
@@ -418,6 +453,8 @@ class Voice implements VoiceManager {
       },
       peers,
       sends: out?.sendDebug() ?? {},
+      relay: this.ice ? { only: this.ice.relayOnly, expiresInMs: this.iceUntil - performance.now() } : null,
+      relayDown: this.relayDown(),
       log: [...this.logLines],
     };
   }

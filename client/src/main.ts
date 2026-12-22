@@ -8,7 +8,7 @@ import { Sfx } from './audio/sfx.js';
 import { Game } from './game.js';
 import { Hud } from './hud/hud.js';
 import { Screens } from './hud/screens.js';
-import { keyLabel } from './hud/settings.js';
+import { labels } from './controls.js';
 import { Input } from './input.js';
 import { BoundedQueue, Net, lobbyEndsOurMatch, simulatedLink, webSocketLink, type LinkFactory } from './net.js';
 import { parseNetSim } from '../../shared/netsim.js';
@@ -39,6 +39,7 @@ async function boot(): Promise<void> {
   const sfx = new Sfx();
   const voice = createVoice();
   const settings = new Settings();
+  void labels.readLayout();
   const renderer = new GameRenderer($('stage'), settings.get().quality);
   const input = new Input(renderer.canvas);
   const hud = new Hud($('hud'), $('labels'), $('overlay'), state);
@@ -49,11 +50,12 @@ async function boot(): Promise<void> {
     renderer.setQuality(s.quality);
     renderer.calm = s.reducedMotion;
     input.applySettings(s);
+    labels.set({ keys: s.keys });
     sfx.applySettings(s);
     voice.setPushToTalk(s.pushToTalk);
     voice.setVolume(s.masterVolume * s.voiceVolume);
     voice.setDevices(s.micDevice, s.outputDevice);
-    screens.setPushToTalk(s.pushToTalk, keyLabel(s.pushToTalkKey));
+    screens.setPushToTalk(s.pushToTalk);
   };
 
   // Voice: started once we know our id (after the Join click); signals that
@@ -157,6 +159,7 @@ async function boot(): Promise<void> {
       else pending.push({ from: m.from, data: m.data });
       return;
     }
+    if (m.t === 'ice') { voice.setIce(m); return; }
     if (m.t === 'peers') {
       peers = m.ids;
       if (voiceReady) voice.setPeers(m.ids);
@@ -240,7 +243,7 @@ async function boot(): Promise<void> {
     } else {
       renderer.frameIdle(ts / 1000);
       screens.frame();
-      screens.mic(voice.level('self'), voiceSelf ? micOk : null);
+      screens.mic(voice.level('self'), voiceSelf ? micOk : null, voice.relayDown());
       voice.update({ selfRole: 'lobby', listenerPos: { x: 0, y: 0, z: 0 }, listenerYaw: 0, aidActive: false, speakers: [] });
     }
     requestAnimationFrame(loop);

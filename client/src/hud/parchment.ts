@@ -5,6 +5,8 @@
 // budget or the rolling cap blocks, a single line inside the sheet says so
 // instead of toasts piling up behind it. Closing it ends the "opening" (the
 // server tracks Big Cuts per opening).
+import { key } from '../../../shared/controls.js';
+import { say, saying } from './keycaps.js';
 import { WILL } from '../../../shared/constants.js';
 import type { CousinInfo } from '../../../shared/types.js';
 import { clamp, el, setStyle, setText, show } from '../util.js';
@@ -84,7 +86,7 @@ export class FullParchment {
       plus.addEventListener('click', () => this.step(c.id, +1));
       this.dragOn(bar, c.id);
     }
-    sheet.append(list, this.note, this.budget, el('div', 'fp-hint', 'Drag a bar or press - / + (1 point each). Everyone else shifts to keep 100%. Tab to close.'));
+    sheet.append(list, this.note, this.budget, saying('div', 'fp-hint', `Drag a bar or press - / + (1 point each). Everyone else shifts to keep 100%. ${key('parchment')} to close.`));
     show(this.note, false);
     this.root.appendChild(sheet);
     this.root.style.display = 'none';
@@ -113,7 +115,7 @@ export class FullParchment {
   }
 
   /** Show the one-line message in the sheet for a while. */
-  private say(text: string, seconds = 3): void {
+  private tell(text: string, seconds = 3): void {
     this.noteText = text;
     this.noteUntil = performance.now() + seconds * 1000;
   }
@@ -134,7 +136,7 @@ export class FullParchment {
     const cur = this.value(id);
     const want = clamp(cur + d, 0, 100);
     if (want === cur) return;
-    if (this.availNow() < Math.abs(want - cur)) { this.say(this.blockedText()); return; }
+    if (this.availNow() < Math.abs(want - cur)) { this.tell(this.blockedText()); return; }
     this.send(id, want);
   }
 
@@ -147,14 +149,14 @@ export class FullParchment {
       startX = e.clientX;
       bar.setPointerCapture(e.pointerId);
       e.preventDefault();
-      if (lo === hi) this.say(this.blockedText());
+      if (lo === hi) this.tell(this.blockedText());
     });
     bar.addEventListener('pointermove', (e) => {
       const d = this.drag;
       if (!d || d.id !== id) return;
       const want = d.start + Math.round((e.clientX - startX) / PX_PER_POINT);
       d.v = clamp(want, d.lo, d.hi);
-      if (want !== d.v && clamp(want, 0, 100) !== d.v) this.say(this.blockedText(), 2);
+      if (want !== d.v && clamp(want, 0, 100) !== d.v) this.tell(this.blockedText(), 2);
     });
     const end = () => {
       const d = this.drag;
@@ -176,9 +178,9 @@ export class FullParchment {
   /** The server refused a change: drop what we were showing and say why, in the sheet. */
   rejected(reason?: string): void {
     this.pending.clear();
-    if (reason === 'budget') this.say(BLOCK_TEXT.budget);
-    else if (reason === 'rolling') this.say(BLOCK_TEXT.rolling);
-    else this.say(rejectText(reason ?? 'rejected'));
+    if (reason === 'budget') this.tell(BLOCK_TEXT.budget);
+    else if (reason === 'rolling') this.tell(BLOCK_TEXT.rolling);
+    else this.tell(rejectText(reason ?? 'rejected'));
   }
 
   frame(shares: Record<string, number>, avail: { budget: number; rolling: number }): void {
@@ -204,7 +206,7 @@ export class FullParchment {
     });
     const why = blockedBy(avail);
     const showNote = now < this.noteUntil || why !== null;
-    setText(this.note, now < this.noteUntil ? this.noteText : why ? BLOCK_TEXT[why] : '');
+    say(this.note, now < this.noteUntil ? this.noteText : why ? BLOCK_TEXT[why] : '');
     show(this.note, showNote);
     setText(this.budget, `You may still move ${avail.budget} of ${WILL.budgetPerVisit} points this visit, ${Math.min(avail.budget, avail.rolling)} right now.`);
     this.budget.classList.toggle('empty', Math.min(avail.budget, avail.rolling) === 0);

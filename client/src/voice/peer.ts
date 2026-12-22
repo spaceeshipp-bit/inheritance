@@ -24,6 +24,8 @@ const RESTART_MS = 5000;
 const REBUILD_MS = 20000;
 /** Connected but the data channel never opened (broken SCTP after a remote restart): rebuild (ms). */
 const NO_DC_MS = 8000;
+/** With a relay: still not connected after this long (it was down, or the credentials had run out) counts as failed (ms). */
+const STUCK_MS = 20000;
 
 /** The session id from an SDP's o= line; it changes only when the remote starts a new RTCPeerConnection. */
 export function sdpSession(sdp: string): string | null {
@@ -38,6 +40,8 @@ export interface PeerHost {
   outStream: MediaStream;
   outTrack: MediaStreamTrack;
   send(to: string, data: RtcSignal): void;
+  /** How to reach them: STUN, or the server's relay. */
+  rtcConfig(): RTCConfiguration;
   /** Our own whisper state, sent over the data channel when it opens. */
   ourWhisper(): boolean;
   /** Called when a remote voice track starts (or changes). */
@@ -86,6 +90,8 @@ export class Peer {
   private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private badSince = 0;
   private noDcSince = 0;
+  /** When this RTCPeerConnection was made. */
+  private pcSince = 0;
   private lastRestart = 0;
   private closed = false;
 
@@ -155,12 +161,13 @@ export class Peer {
   // ───────────────────────── Connection ─────────────────────────
 
   private createPc(): void {
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN_URL }] });
+    const pc = new RTCPeerConnection(this.host.rtcConfig());
     this.pc = pc;
     this.restartPending = false;
     this.pendingIce = [];
     this.badSince = 0;
     this.noDcSince = 0;
+    this.pcSince = performance.now();
     pc.addTrack(this.host.outTrack, this.host.outStream);
     const dc = pc.createDataChannel('voice', { negotiated: true, id: 0, ordered: true });
     this.dc = dc;
@@ -183,6 +190,9 @@ export class Peer {
       if (this.pc !== pc) return;
       this.host.send(this.id, { type: 'ice', candidate: e.candidate ? e.candidate.toJSON() : null });
     };
+    pc.onicecandidateerror = (e) => {
+      if (this.pc === pc) this.host.log?.(`voice: ${e.url} did not answer (${e.errorCode} ${e.errorText})`);
+    };
     pc.onnegotiationneeded = () => {
       if (this.pc !== pc) return;
       // "Lower id offers": the polite (higher id) side waits for the first offer.
@@ -200,6 +210,24 @@ export class Peer {
       if (this.pc !== pc) return;
       if (pc.connectionState === 'connected') this.badSince = 0;
     };
+  }
+
+  /**
+   * New relay credentials (or a relay at last). A connection that is up keeps
+   * going and uses them when it next has to look for a way through; one that is
+   * not looks again now.
+   */
+  configure(): void {
+    if (this.closed) return;
+    const cfg = this.host.rtcConfig(), pc = this.pc;
+    // A connection made direct may not carry on once told to go by the relay alone.
+    if ((pc.getConfiguration().iceTransportPolicy ?? 'all') !== (cfg.iceTransportPolicy ?? 'all')) { this.rebuild(); return; }
+    try { pc.setConfiguration(cfg); } catch (err) { this.host.log?.(`voice: relay settings refused: ${String(err)}`); return; }
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      this.restartPending = true;
+      this.lastRestart = performance.now();
+      pc.restartIce();
+    }
   }
 
   private armFallback(pc: RTCPeerConnection): void {
@@ -248,6 +276,7 @@ export class Peer {
     const pc = this.pc;
     if (!pc) return;
     pc.onicecandidate = null;
+    pc.onicecandidateerror = null;
     pc.onnegotiationneeded = null;
     pc.ontrack = null;
     pc.onconnectionstatechange = null;
@@ -348,7 +377,7 @@ export class Peer {
   }
 
   /** Called about once a second: recover from failed / stuck connections. */
-  watchdog(nowMs: number): void {
+  watchdog(nowMs: number, relayed = false): void {
     if (this.closed) return;
     const pc = this.pc;
     const st = pc.connectionState;
@@ -364,7 +393,9 @@ export class Peer {
     } else {
       this.noDcSince = 0;
     }
-    const bad = st === 'failed' || st === 'disconnected';
+    // With no way to the relay there is nothing to try and nothing to fail: the browser just waits.
+    const stuck = relayed && (st === 'new' || st === 'connecting') && nowMs - this.pcSince > STUCK_MS;
+    const bad = st === 'failed' || st === 'disconnected' || stuck;
     if (!bad) { this.badSince = 0; return; }
     if (!this.badSince) this.badSince = nowMs;
     const badFor = nowMs - this.badSince;
@@ -372,7 +403,7 @@ export class Peer {
     const lead = !this.polite || badFor > RESTART_MS * 2;
     if (lead && badFor > RESTART_MS && nowMs - this.lastRestart > RESTART_MS && pc.signalingState === 'stable') {
       this.lastRestart = nowMs;
-      if (badFor > REBUILD_MS && st === 'failed') {
+      if (badFor > REBUILD_MS && (st === 'failed' || stuck)) {
         this.host.log?.(`voice: connection to ${this.id} still failed; rebuilding`);
         this.rebuild(); // the new connection offers (impolite) or waits for an offer (polite)
         this.badSince = nowMs;

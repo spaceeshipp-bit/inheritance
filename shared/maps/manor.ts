@@ -275,13 +275,15 @@ const U = (x: number, z: number): Vec3 => ({ x, y: GALLERY_Y, z });
 const HALL: Vec3[] = [
   G(-6.5, -6.5), G(-6.5, -1), G(-6.5, 1.2), G(-4, -0.6), G(-3.6, 4.6), G(-0.5, 0.8), G(0, 3.4), G(3, -0.6),
   G(3.6, 4.6), G(6.2, -6.5), G(6.2, -1), G(6.2, 2), G(-3, -6), G(3, -6), G(-2.5, -5), G(2.5, -5),
-  G(-4.5, -10), G(4.5, -10), G(0, -10.2), G(-6.5, 4.0), G(-1.4, 2.6),
+  G(-4.5, -10), G(4.5, -10), G(0, -10.2), G(-5.9, 5.3), G(-1.4, 2.6),
 ];
 
 /** The drawing room's waypoints (the west end of Nana's beat). */
 const DRAWING: Vec3[] = [
   G(-9.4, 0), G(-12.5, -0.4), G(-15.5, 0.2), G(-18.6, 0), G(-21, 0),
   G(-12.5, -1.9), G(-17.4, -4.9), G(-12.4, 4.6), G(-17.8, 4.4), G(-17.5, -3.4),
+  // Round the settees: the hearth rug, and the corner behind the east one
+  G(-12.5, -4.88), G(-11, -4.88), G(-11, -1.9), G(-8.85, -5.35), G(-8.85, -1.5),
 ];
 
 const GROUND: Vec3[] = [
@@ -301,7 +303,7 @@ const GROUND: Vec3[] = [
   G(-17.4, -7.5), G(-21, -8.4), G(-9.5, AXIS_N), G(-20.4, AXIS_N), G(-17.4, AXIS_N), G(-14.3, AXIS_N), G(-11, AXIS_N),
   G(-20.45, -13), G(-17.4, -13), G(-14.3, -13), G(-11.75, -15.6), G(-9.3, -13),
   G(-20.45, -18.9), G(-17.4, -19.3), G(-14.3, -19.3), G(-11, -19.3),
-  G(-19.2, -8.5), G(-14.2, -9.8), G(-11, -10.3),
+  G(-19.2, -8.5), G(-14.2, -9.8), G(-11, -10.3), G(-9.25, -10.3), G(-9.25, -7.5), G(-10.7, -7.25), G(-15.8, -7.25),
   // Dining room: both hall doors (both sides), the library and study doors, round the table
   G(-4.4, -11.2), G(-4.4, -13.4), G(4.4, -11.2), G(4.4, -13.4), G(-7.1, AXIS_N), G(7.1, AXIS_N),
   G(-6.4, -19.2), G(0, -19.4), G(5.8, -19.2), G(0, -14.2), G(-6.4, -14.2), G(6.4, -14.2),
@@ -380,7 +382,7 @@ export const MANOR: MapDef = {
   dinner: { table: { minX: 10.5, maxX: 13.0, minZ: -1.0, maxZ: 1.0 }, door: { x: 8, z: 0 }, doorName: 'the kitchen door' },
   nav: {
     ground: GROUND,
-    upper: [U(-3, -9.7), U(3, -9.7), U(-6.5, -9.6), U(6.5, -9.6), U(-1.2, -10.8), U(1.2, -10.8), U(-5, -11.3), U(5, -11.3)],
+    upper: [U(-3, -9.7), U(3, -9.7), U(-6.5, -9.6), U(6.5, -9.6), U(-1.2, -10.8), U(1.2, -10.8), U(-5, -11.3), U(5, -11.3), U(-4.5, -9.7), U(4.5, -9.7)],
     stairFoot: G(0, -1.3),
     stairTop: U(0, -8.7),
     // Nana's beat: the open front hall, and the drawing room through the double doors.

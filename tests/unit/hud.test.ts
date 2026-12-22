@@ -9,7 +9,7 @@ import { COUSIN, COUSINS, VISITS, WILL } from '../../shared/constants.js';
 import type { CharSnap, Moment, PropSnap } from '../../shared/types.js';
 import { stackTags, TAG_RANGE } from '../../client/src/hud/bubbles.js';
 import { whereFrom } from '../../client/src/hud/captions.js';
-import { pickTip, tipHtmlParts, TIPS, type CoachState } from '../../client/src/hud/coach.js';
+import { pickTip, TIPS, type CoachState } from '../../client/src/hud/coach.js';
 import { rankPrompts, shoveTarget, type PromptCtx } from '../../client/src/hud/cousin.js';
 import { PING_BRIGHT_MS } from '../../client/src/hud/grandma.js';
 import { cleanName, cleanText, isBotName, nameOf } from '../../client/src/hud/ident.js';
@@ -17,6 +17,8 @@ import { BLOCK_TEXT, blockedBy, dragRange } from '../../client/src/hud/parchment
 import { nextVisitText, ROLE_GOAL } from '../../client/src/hud/phases.js';
 import { listNames, pickMoments, planReading } from '../../client/src/hud/reading.js';
 import { edgePoint, type Rect } from '../../client/src/hud/types.js';
+import { plain } from '../../client/src/hud/keycaps.js';
+import { key } from '../../shared/controls.js';
 import { BAND_PATTERNS, bandPatternIndex } from '../../client/src/render/materials.js';
 
 function char(id: string, x: number, z: number, o: Partial<CharSnap> = {}): CharSnap {
@@ -31,7 +33,7 @@ function item(owner: string, heldBy: string | null, x = 0, z = 0, o: Partial<Pro
 function ctx(me: CharSnap, others: CharSnap[], props: PropSnap[], o: Partial<PromptCtx> = {}): PromptCtx {
   return {
     me, selfId: me.id, grandma: others.find((c) => c.role === 'grandma') ?? null, chars: [me, ...others], props,
-    wishKind: null, summonLeft: null, pushGrandma: false, pad: false,
+    wishKind: null, summonLeft: null, pushGrandma: false,
     name: (id) => id.toUpperCase(), itemName: () => 'Phone', propLabel: (p) => `the ${p.kind}`, ...o,
   };
 }
@@ -58,7 +60,7 @@ describe('context prompts (review P11, P8, P12)', () => {
 
   it('next to Nana, a compliment outranks pinching the cousin beside you', () => {
     const p = rankPrompts(ctx(me, [nana, bea], [item('me', 'me'), item('bea', 'bea')]));
-    expect(p[0]).toMatchObject({ key: 'Hold Q', text: 'Compliment Nana: pick a line', sabotage: false });
+    expect(p[0]).toMatchObject({ key: `Hold ${key('compliment')}`, text: 'Compliment Nana: pick a line', sabotage: false });
     expect(p.map((x) => x.text)).toContain("Pinch BEA's Phone");
     expect(p.length).toBeLessThanOrEqual(3);
   });
@@ -74,18 +76,13 @@ describe('context prompts (review P11, P8, P12)', () => {
   it('a stolen item in your hands is about planting it first', () => {
     const holding = char('me', 0, 0, { holding: 'item-bea' });
     const p = rankPrompts(ctx(holding, [bea], [item('me', 'me'), item('bea', 'me')]));
-    expect(p[0]).toMatchObject({ key: 'Hold G', text: "Plant BEA's Phone", sabotage: true });
+    expect(p[0]).toMatchObject({ key: `Hold ${key('plant')}`, text: "Plant BEA's Phone", sabotage: true });
   });
 
   it('a cousin just out of reach gets a dimmed "closer" prompt, not a dead E', () => {
     const far = char('bea', 0, -(COUSIN.reach + 0.8));
     const p = rankPrompts(ctx(me, [far], [item('me', 'me'), item('bea', 'bea')]));
     expect(p.find((x) => x.text.includes('pinch'))).toMatchObject({ dim: true, key: '' });
-  });
-
-  it('controller prompts name the pad buttons', () => {
-    const p = rankPrompts(ctx(me, [nana, bea], [item('me', 'me'), item('bea', 'bea')], { pad: true }));
-    expect(p[0].key).toBe('Hold LB');
   });
 
   it('the shove target follows the server rule: in front, in range, never Nana unless allowed', () => {
@@ -230,7 +227,7 @@ describe('names, visits and goals (review P5, P20, P3)', () => {
 });
 
 describe('first-visit coaching (review P3)', () => {
-  const base: CoachState = { role: 'cousin', visitT: 5, device: 'kbm', nanaDist: 6, markNear: true, cousinNear: true, holdingStolen: false, aidOrSpecs: false };
+  const base: CoachState = { role: 'cousin', visitT: 5, nanaDist: 6, markNear: true, cousinNear: true, holdingStolen: false, aidOrSpecs: false };
 
   it('starts each role with how to get going, before any situational tip', () => {
     expect(pickTip('cousin', new Set(), base)?.id).toBe('c-nana');
@@ -246,14 +243,13 @@ describe('first-visit coaching (review P3)', () => {
   });
 
   it('the tips say the keys', () => {
-    const texts = TIPS.map((t) => t.kbm);
-    expect(texts).toContain('Nana is over there — walk up, hold [Q] and pick a line to compliment her');
-    expect(texts).toContain('Stand next to a cousin and press [E] to pinch their signature item');
-    expect(texts).toContain('Hold [G] to plant a stolen item');
-    expect(texts).toContain('[F] shoves — not where Nana can see');
-    expect(texts).toContain('Aim at a cousin: [E] Bless, [Q] Tut');
-    expect(texts).toContain('[Tab] opens the full will');
-    expect(tipHtmlParts('Hold [G] to plant')).toEqual([{ key: false, text: 'Hold ' }, { key: true, text: 'G' }, { key: false, text: ' to plant' }]);
+    const texts = TIPS.map((t) => plain(t.text));
+    expect(texts).toContain('Nana is over there — walk up, hold Q and pick a line to compliment her');
+    expect(texts).toContain('Stand next to a cousin and press E to pinch their signature item');
+    expect(texts).toContain('Hold G to plant a stolen item');
+    expect(texts).toContain('F shoves — not where Nana can see');
+    expect(texts).toContain('Aim at a cousin: E Bless, Q Tut');
+    expect(texts).toContain('Tab opens the full will');
   });
 });
 

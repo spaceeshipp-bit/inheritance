@@ -4,6 +4,8 @@
 // bubbles, pings, captions and effects (the shove gesture and whoosh, a
 // crash's shake and "Nana heard that!"). The settings gear lives here too and
 // shows on every screen.
+import { key } from '../../../shared/controls.js';
+import { controlsList, say, saying } from './keycaps.js';
 import { EMOTES, emotesFor, type EmoteId } from '../../../shared/emotes.js';
 import { QUICKCHAT, VOICE } from '../../../shared/constants.js';
 import type { GameEvent } from '../../../shared/protocol.js';
@@ -27,7 +29,7 @@ import { GrandmaHud } from './grandma.js';
 import { cleanText, nameOf } from './ident.js';
 import { rejectText } from './rejects.js';
 import { FullParchment } from './parchment.js';
-import { COUSIN_KEYS, GRANDMA_KEYS, Intermission, RoleReveal, VoteScreen } from './phases.js';
+import { Intermission, RoleReveal, VoteScreen } from './phases.js';
 import { EveningScreen } from './evening.js';
 import { ReadingScreen } from './reading.js';
 import type { ReplayView } from '../render/scene.js';
@@ -52,6 +54,8 @@ export class Hud {
   readonly wheel = new Wheel();
   readonly chat = new ChatBox();
   private practice: PracticeList | null = null;
+  /** Voice was down last frame (said once each time it goes, and once it is back). */
+  private voiceWasDown = false;
   /** Said what the thunder is for, once a match. */
   private thunderTold = false;
   readonly captions = new Captions();
@@ -85,8 +89,6 @@ export class Hud {
   private rectsAt = 0;
   private prefs: SettingsData | null = null;
   private store: Settings | null = null;
-  /** The last device the player used (rejection lines name its parchment button). */
-  private device: 'kbm' | 'pad' = 'kbm';
   onVote: (id: string) => void = () => {};
   onSurvey: (q: SurveyQuestion, a: SurveyAnswer) => void = () => {};
   onRead: () => void = () => {};
@@ -94,8 +96,8 @@ export class Hud {
 
   constructor(private hudRoot: HTMLElement, labels: HTMLElement, private overlayRoot: HTMLElement, private s: GameState) {
     this.hChip.type = 'button';
-    this.hChip.innerHTML = '<kbd>H</kbd><span>Controls</span>';
-    this.hChip.title = 'Show the controls (H)';
+    this.hChip.append(saying('span', '', key('help')), el('span', '', 'Controls'));
+    this.hChip.title = 'Show the controls';
     this.hChip.addEventListener('click', () => this.toggleHelp());
     hudRoot.append(this.lids, this.coffin, this.roleRoot, this.top.root, this.toasts.root, this.chat.root, this.lockHint, this.hChip, this.captions.root);
     labels.append(this.bubbles.root, this.floats.root);
@@ -163,11 +165,8 @@ export class Hud {
     this.coach = new Coach(m.role);
     (this.cousinHud ?? this.grandmaHud)?.leftCol.appendChild(this.coach.root);
     this.help.innerHTML = '';
-    this.help.append(el('div', 'pref-title', 'Controls (H to close)'), el('div', 'help-keys', m.role === 'grandma' ? GRANDMA_KEYS : COUSIN_KEYS),
-      el('div', 'help-keys', 'Gamepad: left stick move, right stick look. ' + (m.role === 'grandma'
-        ? 'RB Bless, LB Tut, D-pad left/right lock name, View parchment, RT cane, LT hearing aid, Y spectacles, B summon, D-pad up play dead, X pin, R3 quick-chat wheel, L3 gestures, D-pad down dances.'
-        : 'L3 run, B sneak, A jump, RT grab, RB throw, X shove, Y interact, D-pad down plant, LB compliment wheel, D-pad up tattle, D-pad left gestures, D-pad right dances, LT whisper.')),
-      el('div', 'help-keys muted', 'Esc: settings (press it twice while the mouse is captured).'));
+    this.help.append(saying('div', 'pref-title', `Controls (${key('help')} to close)`), controlsList(m.role),
+      el('div', 'help-keys muted', 'Esc: settings (press it twice while the mouse is captured). Change the keys there.'));
     this.prevShoveCd = 0;
     this.prevParchment = false;
     this.prevStolen = false;
@@ -264,7 +263,7 @@ export class Hud {
       case 'will-rejected':
         // With the full parchment open, the sheet says it in one line instead (review P7).
         if (this.parchment?.isOpen) this.parchment.rejected(ev.reason);
-        else t.push(rejectText(ev.reason, this.device === 'pad'), 'warn', 3);
+        else t.push(rejectText(ev.reason), 'warn', 3);
         break;
       case 'wish': if (ev.wish) t.push(g ? `You fancy: ${ev.wish.text}` : `Nana wishes: ${ev.wish.text}`, 'info', 4); break;
       case 'wish-done':
@@ -459,7 +458,7 @@ export class Hud {
       holdingStolen = held?.kind === 'item' && !!held.owner && held.owner !== s.selfId;
     }
     return {
-      role: s.role ?? 'cousin', visitT: f.t - this.visitStart, device: f.device,
+      role: s.role ?? 'cousin', visitT: f.t - this.visitStart,
       nanaDist: me && g ? flatDist(me.pos, g.pos) : Infinity, markNear, cousinNear, holdingStolen,
       aidOrSpecs: !!me?.aidActive || !!me?.specsActive,
     };
@@ -498,7 +497,6 @@ export class Hud {
   frame(f: HudFrame, bubbles: BubbleFrame): void {
     const s = this.s;
     this.lastView = f.view;
-    this.device = f.device;
     this.syncOverlay();
     if (s.phase !== this.lastPhase) {
       if (s.phase === 'visit') this.visitStart = f.t;
@@ -506,11 +504,15 @@ export class Hud {
     }
     const live = s.phase === 'visit' || s.phase === 'roles' || s.phase === 'intermission';
     const visit = s.phase === 'visit';
+    if (f.voiceDown !== this.voiceWasDown) {
+      this.voiceWasDown = f.voiceDown;
+      this.toasts.push(f.voiceDown ? `Voice is down: nobody can hear anybody. ${key(s.role === 'grandma' ? 'quick' : 'compliment')} still says a line.` : 'Voice is back.', f.voiceDown ? 'warn' : 'good', 6);
+    }
     this.lids.classList.toggle('on', visit && s.role === 'grandma' && !!f.view.self?.dead);
     // Shut in a coffin: dark, a sliver of light round the lid, and how to pass the time.
     const buried = visit && !!f.view.self?.buried;
     this.coffin.classList.toggle('on', buried);
-    if (buried) setText(this.coffin, `It is very dark in here. ${f.device === 'pad' ? 'Y' : 'E'} to knock.`);
+    if (buried) say(this.coffin, `It is very dark in here. ${key('interact')} to knock.`);
     show(this.roleRoot, visit);
     show(this.top.root, live);
     show(this.hChip, live);

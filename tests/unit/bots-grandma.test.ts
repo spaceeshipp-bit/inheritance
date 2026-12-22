@@ -192,7 +192,8 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
   const perMatch: string[] = [];
   beforeAll(async () => {
     for (const seed of SEEDS_50) {
-      await breathe();
+      // Let the test runner get a word in: it gives up on a worker that says nothing for a minute, which this is on a busy machine.
+      await new Promise((r) => setImmediate(r));
       const m = new Match({
         players: [{ id: 'nana', name: 'Nana', isBot: true }, ...['c0', 'c1', 'c2', 'c3'].map((id) => ({ id, name: id, isBot: true }))],
         grandmaId: 'nana', options: { fullMatch: false, fillBots: true, pushGrandma: false, map: 'manor' },
@@ -225,12 +226,17 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
       });
       perMatch.push(`${mf}/${mp}`);
       const blessedSoon = (id: string, t: number): boolean => evs.some((w) => w.kind === 'will' && w.via === 'bless' && w.target === id && w.t >= t && w.t - t <= 3);
-      /** How much of (from, to] she spent on the floor. */
-      const lyingDead = (from: number, to: number): number => evs.reduce((n, d, i) => {
-        if (d.kind !== 'dead' || d.up) return n;
-        const up = evs.find((u, j) => j > i && u.kind === 'dead' && u.up)?.t ?? to;
-        return n + Math.max(0, Math.min(up, to) - Math.max(d.t, from));
-      }, 0);
+      // While she plays dead she cannot touch the will: what she heard lying there she repays as soon as
+      // she is up, so the seconds on the floor do not count towards how long she took over it.
+      const upFor = (from: number, to: number): number => {
+        let dead = 0, down = -1;
+        for (const d of evs) {
+          if (d.kind !== 'dead') continue;
+          if (!d.up) down = d.t;
+          else if (down >= 0) { dead += Math.max(0, Math.min(to, d.t) - Math.max(from, down)); down = -1; }
+        }
+        return to - from - dead;
+      };
       evs.forEach((e, i) => {
         if (e.kind === 'wish') { wishes++; if (blessedSoon(e.by, e.t)) wishBlessed++; }
         if (e.kind === 'compliment' && witnessed.get(i) && spare.get(i)) {
@@ -239,8 +245,7 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
         }
         if (e.kind === 'will' && e.via === 'bless') {
           blesses++;
-          // (Three seconds of being up and about: thanks owed when she drops to play dead are paid when she sits up.)
-          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && e.t - x.t - lyingDead(x.t, e.t) <= 3)) earned++;
+          if (evs.some((x) => (x.kind === 'wish' || x.kind === 'compliment') && x.by === e.target && x.t <= e.t && upFor(x.t, e.t) <= 3)) earned++;
         }
       });
     }
@@ -259,7 +264,7 @@ describe('framing reads, and she rewards what she witnesses (GDD Gate 1)', () =>
   it('she Blesses only what she witnessed: errands brought to her and compliments she heard', () => {
     expect(blesses).toBeGreaterThan(100);
     // Every quick Bless follows an errand or a compliment from that cousin.
-    expect(earned / blesses).toBeGreaterThan(0.95);
+    expect(earned / blesses, `${earned} of ${blesses}`).toBeGreaterThan(0.95);
     // Most errands are thanked (she keeps some of her budget back for culprits)...
     expect(wishes).toBeGreaterThan(100);
     expect(wishBlessed / wishes).toBeGreaterThan(0.45);
