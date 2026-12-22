@@ -105,7 +105,7 @@ export function controlsList(role: Role, pages = false): HTMLElement {
   if (role === 'grandma') row('lock', 'Lock a name');
   for (const c of controlsFor(role)) if (!PARTS.has(c.id)) row(c.id, c.name);
   if (pages) {
-    row('turn', 'Turn the page (at the end)');
+    row('turn', 'Turn the end pages');
     row('savePaper', 'Save the front page');
     row('enough', 'Seen enough');
   }
