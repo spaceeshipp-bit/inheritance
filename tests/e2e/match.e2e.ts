@@ -88,13 +88,9 @@ export async function run(): Promise<Report> {
       return { x: g.body.pos.x + f.x * d, y: 0, z: g.body.pos.z + f.z * d - 0.35 };
     };
     const comeToNana = async (): Promise<boolean> => {
-      for (let i = 0; i < 3; i++) {
-        await bob!.walkTo(frontOfNana(), { within: 0.35, timeoutMs: 15000 });
-        await bob!.faceTo(grandmaPos());
-        await sleep(300);
-        if (distToNana() < 1.75) return true;
-      }
-      return false;
+      const there = await bob!.walkTo(frontOfNana(), { within: 0.35 });
+      await bob!.faceTo(grandmaPos());
+      return there && distToNana() < 1.75;
     };
 
     // ── Bob walks up to Nana (in front of her: she faces east) ──
@@ -185,7 +181,7 @@ export async function run(): Promise<Report> {
     // ── Ann canes Bob ──
     await ann.setYaw(-Math.PI / 2);
     await ann.waitFor('facing east', async () => Math.abs(match.chars.get(annId)!.yaw + Math.PI / 2) < 0.05, 3000, 50);
-    for (let i = 0; i < 3 && !(await comeToNana() && distToNana() < 1.55); i++) await sleep(200);
+    r.check('the cousin comes back within reach of her cane', await comeToNana(), `${distToNana().toFixed(2)} m`);
     await ann.faceTo(match.chars.get(bobId)!.body.pos);
     await ann.waitFor('facing Bob', async () => {
       const g = match.chars.get(annId)!, b = match.chars.get(bobId)!.body.pos;
@@ -209,7 +205,7 @@ export async function run(): Promise<Report> {
     let threw = false;
     if (target) {
       const at = () => ({ ...match.props.get(target)!.pos });
-      r.check('cousin reaches an heirloom', await bob.walkTo(at(), { within: 0.95, timeoutMs: 25000 }), target);
+      r.check('cousin reaches an heirloom', await bob.walkTo(at(), { within: 0.95 }), target);
       await bob.faceTo(at());
       const locked = await bob.lock();
       await sleep(150);
@@ -234,12 +230,10 @@ export async function run(): Promise<Report> {
 
     // ── Bob: shove a bot ──
     let shoved = false;
-    for (let attempt = 0; attempt < 4 && !shoved; attempt++) {
-      const victim = nearestBot(match, bobId, bots);
-      if (!victim) break;
-      await bob.walkTo(() => Promise.resolve({ ...match.chars.get(victim)!.body.pos }), { within: 0.95, timeoutMs: 15000 });
-      await bob.faceTo(match.chars.get(victim)!.body.pos);
-      await sleep(100);
+    const shovee = nearestBot(match, bobId, bots);
+    if (shovee) {
+      await bob.walkTo(() => Promise.resolve({ ...match.chars.get(shovee)!.body.pos }), { within: 0.95 });
+      await bob.faceTo(match.chars.get(shovee)!.body.pos);
       await bob.tap('KeyF');
       shoved = await bob.waitFor('shove', async () => match.log.events.some((e) => e.kind === 'shove' && e.by === bobId), 2500, 50)
         && await bob.waitFor('shove event', async () => (await bob!.rx()).log.some((x) => x.msg.e === 'shove' && x.msg.by === bobId), 2500, 50);
@@ -249,36 +243,28 @@ export async function run(): Promise<Report> {
 
     // ── Bob: steal a bot's signature item, plant it in front of Nana ──
     let stolen: string | null = null;
-    const stealNotes: string[] = [];
-    for (let attempt = 0; attempt < 4 && !stolen; attempt++) {
-      const victim = nearestBot(match, bobId, bots, true);
-      if (!victim) { stealNotes.push('no victim'); break; }
-      await bob.walkTo(() => Promise.resolve({ ...match.chars.get(victim)!.body.pos }), { within: 0.9, timeoutMs: 15000 });
-      const me = match.chars.get(bobId)!;
-      const vic = match.chars.get(victim)!;
-      const vItem = vic.itemId ? match.props.get(vic.itemId) : undefined;
-      const loose = [...match.props.values()].filter((p) => p.kind === 'item' && !p.heldBy && !p.hidden && flat(p.pos, me.body.pos) < 1.5).map((p) => p.id);
-      stealNotes.push(`#${attempt} ${victim} d=${flat(me.body.pos, vic.body.pos).toFixed(2)} dy=${(vic.body.pos.y - me.body.pos.y).toFixed(2)} vstate=${vic.state} item=${vItem?.heldBy}/${vItem?.onBody} me=${me.state}/holding=${me.holding} loose=[${loose.join(',')}] typing=${await bob.page.evaluate(() => (window as unknown as { __inh: { input: { typing: boolean; active: boolean; lookFrozen: boolean } } }).__inh.input.typing)}`);
+    let stealNote = 'no bot left with its item on';
+    const mark = nearestBot(match, bobId, bots, true);
+    if (mark) {
+      await bob.walkTo(() => Promise.resolve({ ...match.chars.get(mark)!.body.pos }), { within: 0.9 });
+      const me = match.chars.get(bobId)!, vic = match.chars.get(mark)!;
+      stealNote = `${mark} at ${flat(me.body.pos, vic.body.pos).toFixed(2)} m, ${vic.state}; Bob ${me.state}, holding ${me.holding}`;
       await bob.tap('KeyE');
       await bob.waitFor('stolen item in hands', async () => (match.chars.get(bobId)!.holding ?? '').startsWith('item-'), 2500, 50);
       const h = match.chars.get(bobId)!.holding;
       if (h && h.startsWith('item-')) stolen = h;
     }
-    r.check('E steals a signature item off a bot', !!stolen, stolen ?? stealNotes.join(' | '));
+    r.check('E steals a signature item off a bot', !!stolen, stolen ?? stealNote);
     let framed = false;
     if (stolen) {
       const owner = match.props.get(stolen)?.owner ?? '';
       await ann.setYaw(-Math.PI / 2); // she must be looking east, towards the spot, to find it
       await ann.waitFor('Grandma facing east', async () => Math.abs(match.chars.get(annId)!.yaw + Math.PI / 2) < 0.05, 3000, 50);
-      let planted = false;
-      for (let attempt = 0; attempt < 3 && !planted; attempt++) {
-        await bob.walkTo(frontOfNana(1.75), { within: 0.35, timeoutMs: 15000 });
-        await bob.faceTo(grandmaPos());
-        await sleep(200);
-        await bob.page.keyboard.down('KeyG');
-        planted = await bob.waitFor('planted', async () => !!match.props.get(stolen!)?.planted, 3000, 50);
-        await bob.page.keyboard.up('KeyG');
-      }
+      await bob.walkTo(frontOfNana(1.75), { within: 0.35 });
+      await bob.faceTo(grandmaPos());
+      await bob.page.keyboard.down('KeyG');
+      const planted = await bob.waitFor('planted', async () => !!match.props.get(stolen!)?.planted, 3000, 50);
+      await bob.page.keyboard.up('KeyG');
       r.check('holding G plants the stolen item', planted);
       await bob.shot('cousin-planted');
       // Nana goes to look where it landed (bodies jostle, and it can end up behind the side table).
@@ -327,8 +313,12 @@ export async function run(): Promise<Report> {
     r.check('reading lists everyone lowest to highest', !!readMsg && readMsg.result.order.every((id, i, a) => i === 0 || readMsg.result.shares[a[i - 1]] <= readMsg.result.shares[id]));
     if (framed) r.check('the reading reveals the Framed moment to everyone', !!readMsg?.result.moments.some((m) => m.kind === 'framed'));
 
-    r.check('then the vote', await bob.reached('vote', 15000));
-    match.phaseEndsAt = match.time + 60; // hold the (fast-mode 5 s) vote open while the script votes
+    // The reading lasts as long as its replays do (up to three clips, title cards and all): wait by the match's own clock.
+    // The fast-mode vote is only 5 s: hold it open from the moment it starts, while the script votes.
+    const readingLeft = (match.phaseEndsAt - match.time) * 1000;
+    const voteOpen = await bob.waitFor('the vote opening on the server', async () => match.phase === 'vote', readingLeft + 3000, 20);
+    if (voteOpen) match.phaseEndsAt = match.time + 60;
+    r.check('then the vote', voteOpen && await bob.reached('vote', 5000), `after ${(readingLeft / 1000).toFixed(1)} s of reading left`);
     await bob.shot('vote');
     await bob.page.locator('.vote-btn:not([disabled])').first().click();
     r.check('a vote click reaches the server', await bob.waitFor('vote', async () => match.votes.get(bobId) !== undefined, 3000), String(match.votes.get(bobId)));
