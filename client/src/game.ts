@@ -384,7 +384,7 @@ export class Game {
     const camPos = renderer.camera.position;
     hud.frame({
       state: s, view, now, t, dt, project: (p) => renderer.project(p), whisper, talking: voice.level('self'),
-      micOk: this.d.micOk(), shoveCd: this.shoveCd, target: this.target, locked: this.isGrandma ? this.lockedId() : null,
+      micOk: this.d.micOk(), voiceDown: voice.relayDown(), shoveCd: this.shoveCd, target: this.target, locked: this.isGrandma ? this.lockedId() : null,
       device: labels.device, pointerLocked: input.locked,
     }, {
       ids: [...view.chars.keys()], selfId: s.selfId, headPos: (id) => renderer.headPos(id), project: (p) => renderer.project(p),

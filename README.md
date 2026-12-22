@@ -58,7 +58,43 @@ TRUST_PROXY=1 npm start
 
 Voice connects players directly (WebRTC, with a public STUN server). It works for most home networks;
 players behind strict firewalls may not hear each other, and players learn each other's public IP
-address. Fixing both needs a TURN relay (not set up yet; see "Known deviations").
+address. A voice relay fixes both.
+
+### A voice relay (TURN)
+
+Any TURN server that takes the shared-secret ("REST API") kind of credentials will do;
+[coturn](https://github.com/coturn/coturn) is the usual one. On a machine with a public address, with
+UDP and TCP 3478 and its relay ports (UDP 49152-65535 unless you set others) open, the parts of
+`/etc/turnserver.conf` that matter here are:
+
+```
+use-auth-secret
+static-auth-secret=<a long random string, e.g. from: openssl rand -hex 32>
+realm=<your domain>
+# Behind NAT (most cloud machines): external-ip=<public address>/<private address>
+# Do not let the relay be used to reach your own network:
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+```
+
+Then tell the game server about it, with the same secret:
+
+| Variable | |
+| --- | --- |
+| `TURN_URLS` | The relay's addresses, separated by commas: `turn:relay.example.com:3478?transport=udp,turn:relay.example.com:3478?transport=tcp`. For the strictest firewalls add a `turns:` address on 443 or 5349 (coturn then needs a certificate). |
+| `TURN_SECRET` | The `static-auth-secret`. Better, `TURN_SECRET_FILE`: a file that holds it. Keep it out of the repository; it never leaves the server. |
+| `TURN_TTL` | How long each player's credentials last, in seconds (120 to 86400; default 3600). They are renewed at half-time. |
+| `VOICE_RELAY_ONLY` | `1`: voice goes through the relay or not at all, so players never learn each other's addresses (whoever runs the relay still sees them). |
+
+Without `VOICE_RELAY_ONLY` the relay is only used where a direct connection fails. With it, a relay that is
+down means no voice: players are told, the game carries on, and voice comes back when the relay does. A
+half-finished setup stops the server from starting, with the reason, rather than quietly showing addresses.
+With none of these set, everything works as described above.
+
+`npm run e2e -- turn` checks all this against a real coturn if `turnserver` is installed on your machine.
+That is one machine on one network: try your own relay from two different networks before relying on it.
 
 ## Controls
 
@@ -84,13 +120,14 @@ If Grandma's connection drops, cousins see a prompt: press **J** (the left menu 
 npm run typecheck
 npm test                     # unit and rule tests (Vitest), including a real server
 npm run e2e                  # every end-to-end suite in real Chromium, one client build shared
-npm run e2e -- match voice   # only some: match, voice, lobby-voice, fullmatch, controls, reconnect
+npm run e2e -- match voice   # only some: match, voice, lobby-voice, fullmatch, controls, reconnect, turn
 ```
 
 The suites: `match` plays a whole match in two real browsers, `voice` checks the voice mesh and
 the hearing rules on real audio, `lobby-voice` puts three players in one real lobby, `fullmatch` plays
 Tea, Dinner and the Storm with lively bots, `controls` plays both roles on a pretend controller, pulls its
-plug and changes the keys, and `reconnect` reloads and loses players mid-visit. They need
+plug and changes the keys, `reconnect` reloads and loses players mid-visit, and `turn` sends voice through
+a real relay (skipped unless coturn is installed). They need
 Playwright's Chromium (`npx playwright install chromium`), pick free ports in 40000-49999, and
 take a while (software WebGL is slow): run them on an otherwise idle machine. CI runs the unit
 tests and build on every push, and the e2e suites on pull requests or on demand.
@@ -126,7 +163,8 @@ dev-only page `/lookdev.html` renders candidate art directions on the real scene
 - **Voice.** The GDD has the host forward each voice only to listeners in range. Here voice is a
   peer-to-peer mesh and each speaker's client sends every listener only what they may hear (Grandma's
   copy already muffled), which keeps the same guarantee: no client receives more than its player may
-  hear (docs/SECRECY.md). Peer-to-peer voice exposes IP addresses until a TURN relay is added.
+  hear (docs/SECRECY.md). Peer-to-peer voice shows players each other's
+  IP addresses unless a relay is set up ("A voice relay" above).
 - **Synced bodies.** Characters are synced as positions with simple local ragdolls, not the GDD's
   pelvis-and-limbs sync.
 

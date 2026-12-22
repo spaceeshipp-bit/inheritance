@@ -163,6 +163,19 @@ export type GameEvent =
   | { e: 'practice'; done: string[]; all: boolean }
   | { e: 'toast'; text: string };
 
+/**
+ * How to reach the others' voices: TURN relays with credentials good for
+ * `expiresIn` seconds (another message comes before they run out). With
+ * `relayOnly`, only through them. Not sent when the server has no relay: clients
+ * then connect directly, helped by a public STUN server.
+ */
+export interface IceMsg {
+  t: 'ice';
+  servers: { urls: string[]; username: string; credential: string }[];
+  relayOnly: boolean;
+  expiresIn: number;
+}
+
 export type ServerMsg =
   | { t: 'welcome'; you: string; token: string; room: string; protocol: number }
   | {
@@ -196,6 +209,8 @@ export type ServerMsg =
    * participants pair only with each other and everyone else only with each other.
    */
   | { t: 'peers'; ids: string[] }
+  /** To each connection as it joins, before `peers`, and again at half its credentials' life. */
+  | IceMsg
   | { t: 'rtc'; from: string; data: RtcSignal }
   | { t: 'pong'; ts: number; time: number };
 

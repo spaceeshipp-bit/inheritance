@@ -53,6 +53,8 @@ export class Hud {
   readonly wheel = new Wheel();
   readonly chat = new ChatBox();
   private practice: PracticeList | null = null;
+  /** Voice was down last frame (said once each time it goes, and once it is back). */
+  private voiceWasDown = false;
   /** Said what the thunder is for, once a match. */
   private thunderTold = false;
   readonly captions = new Captions();
@@ -496,6 +498,10 @@ export class Hud {
     }
     const live = s.phase === 'visit' || s.phase === 'roles' || s.phase === 'intermission';
     const visit = s.phase === 'visit';
+    if (f.voiceDown !== this.voiceWasDown) {
+      this.voiceWasDown = f.voiceDown;
+      this.toasts.push(f.voiceDown ? `Voice is down: nobody can hear anybody. ${key(s.role === 'grandma' ? 'quick' : 'compliment')} still says a line.` : 'Voice is back.', f.voiceDown ? 'warn' : 'good', 6);
+    }
     this.lids.classList.toggle('on', visit && s.role === 'grandma' && !!f.view.self?.dead);
     // Shut in a coffin: dark, a sliver of light round the lid, and how to pass the time.
     const buried = visit && !!f.view.self?.buried;

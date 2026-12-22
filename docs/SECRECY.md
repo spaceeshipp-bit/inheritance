@@ -46,7 +46,8 @@ Players in a match are Grandma and the cousins; everybody else in the room
 | `match` | Each player | Grandma's preference cards only to Grandma. Cousin names and signature items are public. |
 | `phase`, `reading`, `results` | Players | The reading and results reveal everything, by design, after the match. |
 | `lobby` | Everyone in the room | Spectators also get `inProgress`: the phase, its clock and the live will (public facts only; room-limits.test.ts). |
-| `peers`, `rtc` | Voice groups | While a match runs, its players pair only with each other and spectators only with each other; the signalling relay enforces it (room-limits.test.ts). |
+| `ice` | Each player | Only when a voice relay is configured: its address, and credentials of the player's own that run out (a random name, signed; never the secret, never anyone's name) (turn.test.ts). |
+| `peers`, `rtc` | Voice groups | While a match runs, its players pair only with each other and spectators only with each other; the signalling relay enforces it (room-limits.test.ts). With `VOICE_RELAY_ONLY=1` every address but the relay's is taken out of `rtc` on the way through, whatever the sender's page does (turn.test.ts). |
 | `welcome`, `error`, `pong` | That connection | Rejoin token only to its owner. |
 
 ## Voice
@@ -66,9 +67,10 @@ only that. Each speaker can only reveal more of themselves, never of others.
   keeps its id in her snapshot, so it can be drawn and interpolated smoothly. A
   modified client could label the blur. Pseudonyms per unidentified stretch
   would make that harder, though position continuity still links them. Open, low.
-- **IP addresses.** Voice is peer-to-peer, so players learn each other's public
-  IP addresses from ICE candidates (review S21). Hiding them needs a TURN relay
-  with relay-only candidates; see the README.
+- **IP addresses.** Voice is peer-to-peer, so unless the server has a voice relay
+  and `VOICE_RELAY_ONLY=1` (README, "A voice relay"), players learn each other's
+  public IP addresses from ICE candidates (review S21). Whoever runs the relay
+  always sees them.
 - **A cousin's own client** decides what it sends of its own voice; a modified
   one could send Grandma more (only of itself, which hurts that cousin).
 - **Misheard quick-chat lines can be decoded.** Each `MISHEARD` phrase belongs

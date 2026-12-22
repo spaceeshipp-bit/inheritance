@@ -19,6 +19,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { build } from 'vite';
 import { findPath } from '../../server/nav.js';
 import { startServer, type ServerHandle } from '../../server/index.js';
+import type { TurnConfig } from '../../server/turn.js';
 import { COUSIN, TICK_HZ } from '../../shared/constants.js';
 import type { CharSnap, Phase, PropSnap, Vec3 } from '../../shared/types.js';
 
@@ -62,12 +63,12 @@ export async function buildClient(): Promise<string> {
   return out;
 }
 
-export async function startGameServer(opts: { visitSeconds?: number; seed?: number; botsIdle?: boolean } = {}): Promise<ServerHandle> {
+export async function startGameServer(opts: { visitSeconds?: number; seed?: number; botsIdle?: boolean; turn?: TurnConfig } = {}): Promise<ServerHandle> {
   const staticDir = await buildClient();
   for (let i = 0; i < 10; i++) {
     const port = 40000 + Math.floor(Math.random() * 10000);
     try {
-      return await startServer({ port, staticDir, quiet: true, fast: true, visitSeconds: opts.visitSeconds, seed: opts.seed, botsIdle: opts.botsIdle });
+      return await startServer({ port, staticDir, quiet: true, fast: true, visitSeconds: opts.visitSeconds, seed: opts.seed, botsIdle: opts.botsIdle, turn: opts.turn });
     } catch { /* port in use: try another */ }
   }
   throw new Error('could not bind a port for the game server');
@@ -277,7 +278,7 @@ export class Player {
    * Open a page. Tests render at the low graphics preset (?gfx=low): this
    * container has no GPU, and software WebGL at full resolution runs at ~2 fps.
    */
-  static async open(browser: Browser, url: string, name: string, tag: string, opts: { viewport?: { width: number; height: number }; pad?: boolean } = {}): Promise<Player> {
+  static async open(browser: Browser, url: string, name: string, tag: string, opts: { viewport?: { width: number; height: number }; pad?: boolean; init?: () => void } = {}): Promise<Player> {
     const viewport = opts.viewport ?? { width: 1280, height: 720 };
     const ctx = await browser.newContext({ viewport });
     // tsx (esbuild keepNames) can wrap functions in __name(...); give the page a no-op.
@@ -287,6 +288,7 @@ export class Player {
       scale: Number(process.env.E2E_SCALE ?? 0.12), tickHz: TICK_HZ,
       speed: { run: COUSIN.runSpeed, walk: COUSIN.walkSpeed, sneak: COUSIN.sneakSpeed },
     });
+    if (opts.init) await ctx.addInitScript(opts.init);
     if (opts.pad) await ctx.addInitScript(installPad);
     const page = await ctx.newPage();
     const p = new Player(name, ctx, page, tag);

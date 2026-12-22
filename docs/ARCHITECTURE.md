@@ -21,11 +21,13 @@ shared/        Rules and data used by BOTH sides. Pure, no DOM, no Node APIs.
   senses.ts      Grandma's hearing/vision bands, voice filter params, text scramble.
   will.ts        The live will: Bless/Tut, parchment sets, budget, rolling cap.
   scoring.ts     Grandma's score.
+  controls.ts    What the player can do, by name; how a sentence names a control (never a key).
   map.ts         Grey-box geometry (boxes, the stair ramp, spawn points) + groundHeight().
 server/        Node game server (authority).
   index.ts       HTTP (serves dist/client in production) + WebSocket at /ws, PORT env (default 3000).
   room.ts        A room = a lobby code. Players, host, options, rejoin tokens, RTC relay, starts a Match.
   match.ts       One match: phases, fixed-step simulation, rules, events, reading, vote, results.
+  turn.ts        The voice relay: configuration, short-lived credentials, relay-only signalling.
   physics.ts     Characters and props vs. the map: walking, stairs, gravity, knockback, ragdoll, throws.
   bots.ts        Bot cousins and a bot Grandma.
   log.ts         The secret event log, moments, sabotage tally, metrics.
@@ -34,7 +36,8 @@ client/        Browser client (Vite root).
   src/main.ts    Boot: name/room screen → lobby → match → results → lobby.
   src/net.ts     Typed WebSocket client, reconnect with token, clock sync (ping/pong).
   src/state.ts   Snapshot buffer + interpolation (render ~100 ms behind) + own-player prediction.
-  src/input.ts   Keyboard/mouse (pointer lock) + Gamepad API → InputMsg at TICK_HZ, plus action keys.
+  src/controls.ts  Every control: default key, place on a controller, the player's bindings, and what a key is called.
+  src/input.ts   Keyboard/mouse (pointer lock) + Gamepad API → controls → InputMsg at TICK_HZ, plus actions.
   src/render/    Three.js scene: map, characters (procedural, floppy when ragdolled), props, cameras.
   src/hud/       DOM overlays: lobby, mini-will, parchment, Nana Senses, wish, quick-chat wheel, bubbles, toasts, reading/vote/results.
   src/audio/     Synthesised SFX via WebAudio (no asset files): crash, quill, whistle, footsteps, cane, ding.
@@ -196,8 +199,17 @@ Chrome needs each remote stream also attached to a muted `<audio>` element for W
 In the lobby everyone hears everyone at full volume (mic check). STUN: `stun:stun.l.google.com:19302`.
 Deviation from the GDD: the GDD has the host cull audio Grandma should not hear; in this peer-to-peer
 build the speaker's own client does it (the speaker has no reason to reveal more of themselves). Voice
-still connects players directly, so they learn each other's IP addresses; hiding them needs a TURN
-relay (review S21, see README).
+still connects players directly by default, so they learn each other's IP addresses. With a TURN relay
+configured (`server/turn.ts`, README "A voice relay") the server sends each client `ice`: the relay and
+credentials signed for it alone, renewed at half their life. `VOICE_RELAY_ONLY=1` makes clients use the relay
+or nothing, and the server takes every other address out of the signalling.
+
+## Naming keys
+
+Any sentence that tells a player what to press, in the client or in a server `toast`, names the control:
+`Hold ${key('plant')} to plant it`. The client draws the player's own key or controller button there
+(`src/hud/keycaps.ts`: `say`, `saying`, `plain`) and redraws it when the binding, the device or the keyboard
+layout changes. Never write a key's letter into a sentence.
 
 ## Testing
 

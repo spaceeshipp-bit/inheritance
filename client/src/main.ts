@@ -159,6 +159,7 @@ async function boot(): Promise<void> {
       else pending.push({ from: m.from, data: m.data });
       return;
     }
+    if (m.t === 'ice') { voice.setIce(m); return; }
     if (m.t === 'peers') {
       peers = m.ids;
       if (voiceReady) voice.setPeers(m.ids);
@@ -242,7 +243,7 @@ async function boot(): Promise<void> {
     } else {
       renderer.frameIdle(ts / 1000);
       screens.frame();
-      screens.mic(voice.level('self'), voiceSelf ? micOk : null);
+      screens.mic(voice.level('self'), voiceSelf ? micOk : null, voice.relayDown());
       voice.update({ selfRole: 'lobby', listenerPos: { x: 0, y: 0, z: 0 }, listenerYaw: 0, aidActive: false, speakers: [] });
     }
     requestAnimationFrame(loop);

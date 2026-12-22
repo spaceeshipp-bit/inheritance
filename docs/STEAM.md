@@ -141,10 +141,11 @@ SDR is the pipe and the Node server is the referee, so this is not a choice betw
 
 **Option 1 (recommended).**
 
-- **The change:** add TURN to `iceServers` in `client/src/voice/peer.ts`, which today lists only Google's STUN server, and set `iceTransportPolicy: "relay"` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/RTCPeerConnection)).
+- **Done (2026-12-22):** the server hands out short-lived coturn credentials from its environment, `VOICE_RELAY_ONLY=1` allows nothing else, and clients recover when the relay comes back (`server/turn.ts`, README "A voice relay"). Tested through a real coturn on one machine; not yet through one on the internet, nor in Electron.
+- **The change was:** add TURN to `iceServers` in `client/src/voice/peer.ts`, which listed only Google's STUN server, and set `iceTransportPolicy: "relay"` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/RTCPeerConnection)).
 - **Who runs the relay:** run coturn ourselves ([coturn](https://github.com/coturn/coturn)), or rent one; Cloudflare charges $0.05 per GB sent to clients ([Cloudflare TURN](https://developers.cloudflare.com/realtime/turn/)).
 - **Cost:** about 1 GB per 8-player match-hour, a few cents. This is my own estimate, assuming 7 streams per player at about 40 kbit/s nonstop, so measure the real figure.
-- **Credentials:** the small backend the GDD plans should issue short-lived TURN credentials.
+- **Credentials:** the game server issues them today; the small backend the GDD plans should take that over.
 
 **Option 2: what Steam's voice API actually is.** `ISteamUser` records the microphone and hands back compressed voice, but it "does not provide the means" to send it, so the game sends it ([Voice](https://partner.steamgames.com/doc/features/voice)). The format is "arbitrary", and `DecompressVoice` returns 16-bit mono PCM. No call compresses audio the game supplies ([ISteamUser](https://partner.steamgames.com/doc/api/ISteamUser)).
 

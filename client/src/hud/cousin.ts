@@ -361,9 +361,9 @@ export class CousinHud {
     const ch = me?.charge ?? 0;
     show(this.charge, ch > 0);
     setStyle(this.chargeFill, 'width', `${ch * 100}%`);
-    setText(this.voiceText, !f.micOk ? 'No mic' : f.whisper ? 'Whisper' : 'Voice');
+    setText(this.voiceText, f.voiceDown ? 'Voice is down' : !f.micOk ? 'No mic' : f.whisper ? 'Whisper' : 'Voice');
     this.voice.classList.toggle('whisper', f.whisper);
-    this.voice.classList.toggle('nomic', !f.micOk);
+    this.voice.classList.toggle('nomic', !f.micOk || f.voiceDown);
     setStyle(this.voiceFill, 'width', `${Math.min(100, f.talking * 140)}%`);
 
     // Plant ring.

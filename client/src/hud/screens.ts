@@ -410,8 +410,8 @@ export class Screens {
   }
 
   /** Every frame while the lobby is up. */
-  mic(level: number, ok: boolean | null): void {
+  mic(level: number, ok: boolean | null, relayDown = false): void {
     setStyle(this.micFill, 'width', `${Math.min(100, level * 140).toFixed(0)}%`);
-    setText(this.micText, ok === null ? 'Microphone: starting...' : ok ? 'Microphone OK - say something to see the meter move.' : 'No microphone - you can still listen and use quick-chat.');
+    setText(this.micText, relayDown ? 'Voice cannot reach its relay, so nobody can be heard for now. Still trying...' : ok === null ? 'Microphone: starting...' : ok ? 'Microphone OK - say something to see the meter move.' : 'No microphone - you can still listen and use quick-chat.');
   }
 }
