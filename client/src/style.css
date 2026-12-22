@@ -594,6 +594,7 @@ kbd.pad svg { width: auto; height: 20px; display: inline-block; }
 .toast kbd, .prompt-key kbd { vertical-align: baseline; }
 .toast kbd.pad, .prompt-key kbd.pad, .coach-text kbd.pad { vertical-align: middle; }
 .prompt-key { display: inline-flex; align-items: center; gap: 5px; }
+.settings-card:focus { outline: none; }
 /* On a cooldown ring and the shove marker the key is bare, and shrinks to fit. */
 .cd-key { display: flex; justify-content: center; align-items: center; height: 18px; }
 .cd-key kbd, .sm-key kbd { background: none; box-shadow: none; color: inherit; padding: 0; min-width: 0; font-size: inherit; line-height: inherit; }

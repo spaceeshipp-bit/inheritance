@@ -66,6 +66,7 @@ export class SettingsPanel {
     close.setAttribute('aria-label', 'Close settings');
     close.addEventListener('click', () => this.close());
     head.append(this.title, close);
+    this.card.tabIndex = -1;
     this.card.setAttribute('role', 'dialog');
     this.card.setAttribute('aria-modal', 'true');
     this.card.setAttribute('aria-label', 'Settings');
@@ -253,6 +254,7 @@ export class SettingsPanel {
     this.refresh();
     this.root.style.display = '';
     this.gear.classList.add('on');
+    this.card.focus();
   }
 
   close(): void {
@@ -278,8 +280,20 @@ export class SettingsPanel {
 
   toggle(): void { if (this.isOpen) this.close(); else this.open(); }
 
+  /** Tab goes round the panel, not out of it to the screen behind. */
+  private keepFocus(e: KeyboardEvent): void {
+    const all = [...this.card.querySelectorAll<HTMLElement>('button, input, select')].filter((x) => x.offsetParent !== null);
+    const at = document.activeElement as HTMLElement | null;
+    const [first, last] = [all[0], all[all.length - 1]];
+    const inside = !!at && all.includes(at);
+    if (inside && at !== (e.shiftKey ? first : last)) return;
+    (e.shiftKey ? last : first)?.focus();
+    e.preventDefault();
+  }
+
   private onKey(e: KeyboardEvent): void {
     if (this.keys.onKey(e)) return;
+    if (e.code === 'Tab' && this.isOpen) { this.keepFocus(e); return; }
     if (e.code !== 'Escape' || e.repeat) return;
     if (this.isOpen) {
       if (this.pages.keys.style.display !== 'none') this.turnTo('main'); else this.close();

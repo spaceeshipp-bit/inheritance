@@ -87,6 +87,8 @@ export class Input {
   /** Presses since the last InputMsg, so a tap shorter than one tick still counts. */
   private latchKeys = new Set<string>();
   private latchPad = new Set<number>();
+  /** The digit pressed since the wheel opened (not the one that opened it, if a wheel is bound to one). */
+  private picked = 0;
   private seq = 0;
   private padButtons: boolean[] = [];
   private padAxes: number[] = [0, 0, 0, 0];
@@ -222,7 +224,10 @@ export class Input {
     if (!this.active) {
       // Role card, reading, vote, results: the controls card still opens, and a cousin can still step in for Nana.
       const act = id && ANY_PHASE.has(id) ? ACTIONS[id] : undefined;
-      if (act && !e.repeat && !Input.blocked && !isTextEntry(e.target)) this.onAction(act, true);
+      if (act && !Input.blocked && !isTextEntry(e.target)) {
+        e.preventDefault();
+        if (!e.repeat) this.onAction(act, true);
+      }
       return;
     }
     if (Input.blocked) return;
@@ -237,7 +242,12 @@ export class Input {
     this.keys.add(code);
     this.latchKeys.add(code);
     // With a wheel open the digits pick from it, whatever else they are bound to.
-    if (/^Digit[1-8]$/.test(code) && this.lookFrozen) { this.onAction('select', true); return; }
+    if (/^Digit[1-8]$/.test(code) && this.lookFrozen) {
+      this.picked = Number(code.slice(5));
+      this.onAction('select', true);
+      this.picked = 0;
+      return;
+    }
     if (code === 'Escape') { this.onAction('back', true); return; }
     const id = this.maps[this.role].get(code);
     if (id === 'whisper') this.setWhisper(true);
@@ -262,6 +272,8 @@ export class Input {
 
   /** Push-to-talk: down talks unless typing in a text field; up always stops. */
   private talkEvent(e: KeyboardEvent | MouseEvent, down: boolean): void {
+    // The side buttons go back and forward a page, on any screen.
+    if ('button' in e && e.button > 0) e.preventDefault();
     if (!down) {
       if (this.active) e.preventDefault();
       this.releaseTalk();
@@ -276,11 +288,8 @@ export class Input {
     this.onAction('talk', true);
   }
 
-  /** Digit key currently held 1..8 (for picking wheel entries directly), or 0. */
-  digit(): number {
-    for (let i = 1; i <= 8; i++) if (this.keys.has(`Digit${i}`)) return i;
-    return 0;
-  }
+  /** The wheel entry a digit key has picked, 1..8, or 0. */
+  digit(): number { return this.picked; }
 
   /** Per-frame: poll the gamepad, apply right-stick look. */
   frame(dt: number): void {

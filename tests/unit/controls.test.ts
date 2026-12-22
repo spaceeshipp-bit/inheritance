@@ -250,9 +250,19 @@ describe('the input works the bound controls', () => {
     expect(r.log).toEqual(['tattleWheel', '-tattleWheel']);
     r.log.length = 0;
     r.input.lookFrozen = true;
-    r.key('Digit2');
+    let picked = 0;
+    const log = r.input.onAction;
+    r.input.onAction = (a, d) => { if (a === 'select') picked = r.input.digit(); log(a, d); };
+    r.key('Digit3');
     expect(r.log).toEqual(['select']);
-    expect(r.input.digit()).toBe(2);
+    expect(picked).toBe(3);
+  });
+
+  it('a wheel opened by a digit has not picked anything yet', () => {
+    const r = rig('cousin', rebind(DEFAULT_KEYS, 'tattle', 'Digit2').keys);
+    r.key('Digit2');
+    r.input.lookFrozen = true; // what Game does as the wheel opens
+    expect(r.input.digit()).toBe(0);
   });
 
   it('every pad button works the control the screen says it does', () => {
@@ -308,8 +318,11 @@ describe('the input works the bound controls', () => {
   it('push-to-talk on a side button talks on every screen', () => {
     const r = rig('cousin', rebind(DEFAULT_KEYS, 'talk', 'Mouse4').keys);
     r.input.active = false;
-    win.dispatchEvent(Object.assign(new Event('mousedown', { cancelable: true }), { button: 4 }));
-    win.dispatchEvent(Object.assign(new Event('mouseup', { cancelable: true }), { button: 4 }));
+    for (const type of ['mousedown', 'mouseup']) {
+      const e = Object.assign(new Event(type, { cancelable: true }), { button: 4 });
+      win.dispatchEvent(e);
+      expect(e.defaultPrevented, `${type} does not leave the page`).toBe(true);
+    }
     expect(r.log).toEqual(['talk', '-talk']);
   });
 });
