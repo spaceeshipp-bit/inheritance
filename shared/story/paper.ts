@@ -286,12 +286,17 @@ export function writeFrontPage(input: StoryInput): FrontPage {
   // The dice reorder stories of about the same worth.
   const ranked = stories(f, pen).map((s) => ({ s, w: s.w + pen.roll() * 3 })).sort((x, y) => y.w - x.w).map((x) => x.s);
   const top = choose(ranked);
+  const level = f.cousins.length > 1 && f.cousins.every((c) => c.share === f.cousins[0].share);
   const slotsOf = (s: Lead): Slots => ({ day, nana: f.nana, a: s.a ? f.nm(s.a) : '', v: s.v ? f.nm(s.v) : '', ...s.slots });
   // Who the paper asks depends on what it is asking about: a crime, or the money.
   const quote = (s: Lead): string => {
     if (s.kind === 'quiet') return pen.line(QUOTES_QUIET, slotsOf(s));
     if (s.kind === 'misheard') return pen.line(QUOTES_HEARD, slotsOf(s));
-    if (MONEY.has(s.kind)) return pen.line(pen.roll() < 0.4 ? H.money : QUOTES_MONEY, slotsOf(s));
+    if (MONEY.has(s.kind)) {
+      // Nobody has won or lost anything when they all got the same.
+      const lines = (pen.roll() < 0.4 ? H.money : QUOTES_MONEY).filter((l) => !level || !/winner|loser|much of it/.test(l));
+      return pen.line(lines, slotsOf(s));
+    }
     return pen.line(pen.roll() < 0.4 ? H.quotes : s.v && s.a ? [...QUOTES, ...QUOTES_VICTIM, ...QUOTES_VICTIM] : QUOTES, slotsOf(s));
   };
   const write = (s: Lead, full: boolean): PaperStory => {

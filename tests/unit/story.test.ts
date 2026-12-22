@@ -214,6 +214,10 @@ describe('the front page', () => {
     }
   });
 
+  it('no winners and no losers when they all got the same', () => {
+    for (const map of MAP_IDS) for (const p of pages(story(RICH, { map, shares: { a: 25, b: 25, c: 25, d: 25 } }), 40)) expect(everyString([p.lead, p.stories]).join(' ')).not.toMatch(/winner|loser|did not get/i);
+  });
+
   it('nobody inherits the same thing as anybody else', () => {
     for (const map of MAP_IDS) {
       for (const shares of [{ a: 25, b: 25, c: 25, d: 25 }, { a: 100, b: 0, c: 0, d: 0 }, { a: 14, b: 14, c: 14, d: 14, e: 15, f: 15, h: 14 }] as Record<string, number>[]) {

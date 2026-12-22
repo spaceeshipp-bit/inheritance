@@ -125,7 +125,7 @@ export const QUOTES_MONEY: readonly string[] = [
   'The family has asked for privacy, and for an itemised list of the silver.',
   'Asked whether it was about the money, the family asked how much money.',
   'Mr Pettigrew, who acts for the estate and charges by the hour, called it “a tonic”.',
-  '“It was never about the money,” said several people who did not get any.',
+  '“It was never about the money,” said several people who did not get much of it.',
   'Mittens was approached for comment, and left. She has her own money.',
   'All of them have promised to go on visiting. Two were asked to put it in writing, and left.',
   '{nana} has asked us to point out that she can change it again on Monday.',
