@@ -22,7 +22,7 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
 | Typecheck | `npm run typecheck` | passes |
 | Unit and rule tests | `npm test` | 508 pass in 52 files |
 | Build | `npm run build` | passes |
-| E2E | `npm run e2e` | @@E2E@@ |
+| E2E | `npm run e2e` | all 7 suites pass, twice running (match 81, fullmatch 17, turn 16, controls 59, reconnect 16, voice 65, lobby-voice) |
 | CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |
 
 Done since the 2026-11-23 save point:
@@ -137,7 +137,7 @@ Done since the handoff (each with tests; see `git log` and `docs/reviews/2026-11
    right, and which house is dull (the manor sees the fewest shoves between bots).
 2. Never tried for real: a physical controller (only a simulated one), a relay across the internet or
    over `turns:`, a real non-QWERTY keyboard, Safari and Firefox, a screen reader.
-3. Controller buttons cannot be remapped.
+3. Controller buttons cannot be remapped. `npm audit` still lists vitest 3 (tests only): the fix is vitest 4.
 4. The art track (the owner, 2026-11-23: today's look is a good base; the graphics level-up comes
    later; lightmap baking is paused until then): the owner chooses a direction; then one finished
    sample in the game for approval; then every map's lightmap (`tools/render/bake_lightmap.py`) and
