@@ -4,24 +4,44 @@ Read this first, then `docs/ARCHITECTURE.md` (the build spec) and `docs/GDD.md` 
 This file says where the build stands, what is left, in what order, and the bar each
 piece has to clear. Update the "Status" section as you go; it is the project's memory.
 
-## Resume here (save point, 2026-11-23)
+## Resume here (2026-12-22)
 
-Paused on 2026-11-23 at the owner's request; the build continues the following week.
+- Everything is on `main`: the November work plus the reliability, controls, voice relay and story
+  work listed under Status.
+- Next, in order: a real playtest with friends on all four maps (nobody but bots and test scripts
+  has played it yet); then the art track, when the owner says so.
+- The look book (maps, eight path-traced renders, gestures, four art directions, asset sources) is a
+  private Claude artifact: https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict:
+  a good base, with the graphics level-up to come later, so lightmap baking is paused
+  (`tools/render/` has the pipeline; `client/public/lightmaps/index.json` lists no bakes yet).
 
-- Everything is on `main`; the save point is the commit "Save point: where the build stands, and
-  where to resume" (2026-11-23). CI was green on the work it records.
-- Unit tests: 390 pass in 45 files. Full-match e2e: 17/17. Two-browser match e2e: 70-71 of
-  72-79, because its scripted walks get stuck in the redesigned hall (not the game, as far as
-  the evidence goes). Fixing that is item 0 of "Still to do" below.
-- The look book (maps, eight path-traced renders, gestures, the new mechanics, four art
-  directions, asset sources) is published as a private Claude artifact:
-  https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict: a good base, with
-  the graphics level-up to come later, so lightmap baking is paused (`tools/render/` has the
-  whole render and bake pipeline; `client/public/lightmaps/index.json` lists no bakes yet).
-- Next, in order: the match e2e fix; a real playtest with friends on all four maps; the TURN
-  relay for voice; remapping and a gamepad test; then the art track.
+## Status (2026-12-22)
 
-## Status (2026-11-23)
+| Check | Command | Result |
+| --- | --- | --- |
+| Typecheck | `npm run typecheck` | passes |
+| Unit and rule tests | `npm test` | 508 pass in 52 files |
+| Build | `npm run build` | passes |
+| E2E | `npm run e2e` | @@E2E@@ |
+| CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |
+
+Done since the 2026-11-23 save point:
+
+- **Bots and paths:** a body touching furniture had no line of sight, so its path went straight through
+  walls; one manor waypoint was inside a pedestal and two were cut off. Fixed in `server/nav.ts` and
+  `shared/maps/manor.ts` (nav.test.ts covers all four maps).
+- **The match e2e** steers in the page, frame by frame, and no longer retries walks, shoves or steals.
+- **Every keyboard and mouse control can be remapped** (Settings > Change the keys). Sentences name a
+  control with `key('...')`, never a letter (docs/ARCHITECTURE.md, "Naming keys"). Controller prompts
+  are drawn by button position; controller buttons are fixed.
+- **Voice relay (TURN)** with short-lived credentials and a relay-only mode (README; `server/turn.ts`).
+- **Nana's Diary and the front page** end every match, and the page saves as a PNG (`shared/story/*`,
+  `client/src/hud/paper/*`). Results last 55 s, or until everybody has seen enough.
+- **Our Little Secret:** Nana can privately promise the lot to one cousin at a time (secret.test.ts).
+- **Bots use the house:** coffins, the ship's rail, the tannoy, Mittens, Grandpa's ashes
+  (`server/housetricks.ts`).
+
+## Status at the save point (2026-11-23)
 
 Everything below was run in this container on this date. The browser suites must run on an
 otherwise idle machine: software WebGL makes them sensitive to load.
@@ -113,19 +133,16 @@ Done since the handoff (each with tests; see `git log` and `docs/reviews/2026-11
 
 ### Still to do, in order
 
-0. Make the two-browser match suite reliable in the redesigned manor (see Last e2e run): its
-   scripted walks, not the game, are what fail. Then re-run every suite on an idle machine.
-1. Settings left: remapping beyond push-to-talk; a gamepad test (Playwright can inject one) and
-   controller glyphs. (~~Mic and output device pickers~~: done 2026-11-23.)
-2. ~~The reading as theatre~~: done as the curtain call (2026-11-23).
-3. ~~The GDD's practice rounds~~: done 2026-11-23 (4-minute cousin, 3-minute Grandma, against bots,
-   with a checklist the server ticks off).
-4. S21: a TURN relay for voice so players' IP addresses stay hidden (docs/STEAM.md has the plan).
-5. The art track (the owner, 2026-11-23: today's look is a good base; the graphics level-up comes
-   later; lightmap baking is paused until then): the owner chooses a direction from the look book (path-traced renders and the
-   four looks on the real scene); then bake every map's lightmap (`tools/render/bake_lightmap.py`)
-   and replace the stand-in characters and props with modelled ones (CC0 sources and licences are
-   in the look book), keeping the spring-driven ragdolls and gestures.
+1. A real playtest with friends on all four maps: whether the jokes land, whether 55 s of results is
+   right, and which house is dull (the manor sees the fewest shoves between bots).
+2. Never tried for real: a physical controller (only a simulated one), a relay across the internet or
+   over `turns:`, a real non-QWERTY keyboard, Safari and Firefox, a screen reader.
+3. Controller buttons cannot be remapped.
+4. The art track (the owner, 2026-11-23: today's look is a good base; the graphics level-up comes
+   later; lightmap baking is paused until then): the owner chooses a direction; then one finished
+   sample in the game for approval; then every map's lightmap (`tools/render/bake_lightmap.py`) and
+   modelled characters and props (CC0 sources and licences are in the look book), keeping the
+   spring-driven ragdolls and gestures.
 
 ## Decisions from the owner
 
@@ -311,6 +328,11 @@ The best three are marked ★ and are next once the core work above is done.
   works because the cousins can never be sure she is not really peeking* (playdead.test.ts).
 - **Nana's diary:** after the vote, Grandma's private suspicions (who she watched, who she trusted)
   are shown next to the truth. *Lets her enjoy her own wrongness with everyone else.*
+  **Built 2026-12-22**, with a newspaper front page beside it (story.test.ts, evening.test.ts).
+- **Our Little Secret** (new, 2026-12-22): Nana, a finger to her lips, tells a cousin beside her that
+  it is all going to them; everybody else sees the whisper, never the words. *For once the lie goes the
+  other way: she can buy a quiet afternoon or paint a target on a back, and only the front page reveals
+  how many sole heirs she made* (secret.test.ts).
 
 ## Definition of done for the first playable
 
