@@ -31,7 +31,7 @@ server/        Node game server (authority).
   turn.ts        The voice relay: configuration, short-lived credentials, relay-only signalling.
   physics.ts     Characters and props vs. the map: walking, stairs, gravity, knockback, ragdoll, throws.
   bots.ts        Bot cousins and a bot Grandma.
-  housetricks.ts What a house offers a bot with a plan: coffins, the rail, ashes, the cat, the tannoy.
+  housetricks.ts What a house offers a bot with a plan: coffins, the dumbwaiter, the rail, ashes, the cat, the tannoy.
   log.ts         The secret event log, moments, sabotage tally, metrics.
 client/        Browser client (Vite root).
   index.html
@@ -90,6 +90,19 @@ Imports between folders use relative paths with `.js` extensions
   `shared/will.ts`), parchment open/close (quill events to cousins within `WILL.quillRange` while open),
   summon (cooldown; after `summonGrace` s tell her who is outside `summonRadius`), pin (marks a found item).
   Grandma "finds" a planted item when it is within `GRANDMA.findRange` and `canSee()` → `found` event.
+- **The dumbwaiter (Room Service; maps with `dumbwaiter`):** `hatchCheck` looks at every ragdolled cousin
+  against or on a hatch (or who would have been through the doors this tick, had they not bounced).
+  They go in: hands emptied, `riding` = the hatch's box label for `DUMBWAITER.ride` s, in a new body (so
+  no guessed ticks are replayed). Inside, inputs are used up but only interact does anything (`ring`), the
+  body is neither stepped nor pushed, and `shutIn()` (housetricks.ts; coffins too) keeps shoves, the cane,
+  thieves, thrown things and gestures off them. One passenger at a time; Grandma never goes in. The shover is credited
+  within 4 s of the knock, as with coffins. `tipOut` puts them at `dumbwaiter.out` (or the nearest clear spot),
+  ragdolled along `yaw` with nobody to blame, in gravy (`gravyUntil`) for `DUMBWAITER.gravy` s: brown prints
+  through the same list as the ashes, further apart as they dry; ash underneath waits its turn. The clocks stop with a
+  pause; a cousin whose connection drops is delivered asleep; the end of a visit, or taking over as Grandma,
+  lets them out at once and clean (`letOut`). At Dinner the empty-chair count stops for the ride and starts
+  again from nought. **No will rule:** gravy only looks guilty. The bot Grandma has one look at each dunking and may
+  Tut it, within her budget; the reading's margin, the diary and the paper know whether she saw it (`sawGravy`).
 - **Accuse:** a Tut aimed at a cousin within `WILL.accuseWindow` s of a crime they are near, or at the
   owner of a found planted item, is logged as an accusation (`accuse` log event).
 - **Wishes:** one at a time from `fetch-cat` (Mittens the cat wanders and can be carried), `tea` (teacup
