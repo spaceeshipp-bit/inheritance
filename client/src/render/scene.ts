@@ -10,8 +10,10 @@ import type { View } from '../state.js';
 import { damp, hashStr } from '../util.js';
 import { CameraRig } from './camera.js';
 import { CharacterModel, type Degrade } from './characters.js';
+import { castStage, hallReady } from './cast/hall.js';
+import { cast } from './cast/look.js';
 import { clay } from './clay/look.js';
-import { ClayStage, STAGE_DIM } from './clay/stage.js';
+import { ClayStage } from './clay/stage.js';
 import { applyBakedLight } from './baked.js';
 import { buildMap, type MapView } from './map.js';
 import { mapById, type MapId } from '../../../shared/map.js';
@@ -162,8 +164,8 @@ export class GameRenderer {
     this.candle = new THREE.PointLight('#ffb070', 0, 6, 1.6);
     this.scene.add(this.candle);
 
-    if (clay()) {
-      this.stage = new ClayStage(this.renderer, this.scene);
+    if (clay() || (cast() && hallReady())) {
+      this.stage = new ClayStage(this.renderer, this.scene, clay() ? undefined : castStage());
       for (const l of this.stage.lights) this.lights.push({ light: l, base: l.intensity, minor: false });
     }
     this.map = this.mapView('manor');
@@ -273,12 +275,12 @@ export class GameRenderer {
       this.stage.on = this.staged;
       this.stage.shine = this.quality !== 'medium';
       const hall = this.lights.find((l) => l.map);
-      if (hall && this.map.id === 'manor') { this.hallLamp ??= hall.base; hall.base = this.hallLamp * (this.staged ? STAGE_DIM.hall : 1); hall.light.intensity = hall.base; }
+      if (hall && this.map.id === 'manor') { this.hallLamp ??= hall.base; hall.base = this.hallLamp * (this.staged ? this.stage.look.dim.hall : 1); hall.light.intensity = hall.base; }
     }
     for (const l of this.lights) {
       if (l.minor) l.light.visible = !low;
       if (l.light instanceof THREE.HemisphereLight || l.light instanceof THREE.AmbientLight) {
-        l.base = (l.light instanceof THREE.HemisphereLight ? 1.1 : 0.25) * (low ? 1.45 : 1) * (this.staged ? STAGE_DIM.fill : 1);
+        l.base = (l.light instanceof THREE.HemisphereLight ? 1.1 : 0.25) * (low ? 1.45 : 1) * (this.staged ? this.stage!.look.dim.fill : 1);
         l.light.intensity = l.base;
       }
     }

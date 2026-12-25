@@ -13,8 +13,9 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
     friends, a 75-minute evening, what to ask. Neither way of hosting has been tried for real.
   - Graphics: **the new cast** (owner's go-ahead 2026-12-25: make it with Higgsfield and Hyper3D, rig it and
     put it in the game). `docs/CAST.md` has the recipe, the ids and the costs. Seen with `?look=cast` until
-    the owner approves it for everyone; the normal look is unchanged. Nana is done; next the eight cousins,
-    one at a time, then heirlooms and rooms.
+    the owner approves it for everyone; the normal look is unchanged. Nana and the manor's front hall are
+    done (the owner asked for the game itself to look like the concept pictures); next the eight cousins, one at a
+    time, then heirlooms and the other rooms.
     - The owner loved the drawing Nana was made from. They dislike graphics sculpted in code: the claymation
       sample (`?look=clay`, `client/src/render/clay/`) goes no further. Remove it if they ask.
     - Staying in the browser rather than moving to Godot: friends join from a link. The models would carry over.

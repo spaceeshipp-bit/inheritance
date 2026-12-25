@@ -114,10 +114,10 @@ export interface HallKit {
 }
 
 export class ClayHall {
-  constructor(private k: HallKit) { this.finishes(); }
+  constructor(protected k: HallKit) { this.finishes(); }
 
   /** Wood with a grain and a wax polish, gilding with warmth, everything a little thumbed. */
-  private finishes(): void {
+  protected finishes(): void {
     const { M } = this.k, wood = clayWood();
     const polish = (m: THREE.MeshStandardMaterial, color: string, rough: number, depth = 0.0012): void => { m.map = wood; m.color.set(color); m.roughness = rough; addRelief(m, { depth, tile: 0.5 }); };
     polish(M.mahogany, '#74301c', 0.36); polish(M.darkWood, '#4a2014', 0.42); polish(M.walnut, '#5e3620', 0.45); polish(M.oak, '#a06a3c', 0.5);
@@ -129,7 +129,7 @@ export class ClayHall {
     M.crimsonCurtain.map = null; M.crimsonCurtain.color.set('#6e1824'); M.crimsonCurtain.side = THREE.DoubleSide;
   }
 
-  private put(g: THREE.Object3D, geo: THREE.BufferGeometry, m: Mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.Mesh {
+  protected put(g: THREE.Object3D, geo: THREE.BufferGeometry, m: Mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.Mesh {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
     mesh.rotation.set(rx, ry, rz);
@@ -179,7 +179,7 @@ export class ClayHall {
     this.put(g, planed(turned(shaft, 36)), m, 0, 0.36, 0);
     this.capital(g, 0, top - 0.5, 0, 0.17, 0.5);
   }
-  private capital(g: THREE.Object3D, x: number, y: number, z: number, r: number, h: number, half = false): void {
+  protected capital(g: THREE.Object3D, x: number, y: number, z: number, r: number, h: number, half = false): void {
     const { M } = this.k, k = h / 0.5, wood = M.mahogany;
     this.put(g, turned([[r, 0], [r + 0.022, 0.012], [r + 0.026, 0.03], [r + 0.012, 0.046], [r, 0.05]].map(([a, b]) => [a, b * k] as const), 32), M.gilt, x, y, z);
     this.put(g, turned([[r, 0.04], [r + 0.004, 0.16], [r + 0.03, 0.28], [r + 0.085, 0.37]].map(([a, b]) => [a, b * k] as const), 32), wood, x, y, z);
@@ -227,12 +227,12 @@ export class ClayHall {
 
   private static BALUSTER: readonly P2[] = [[0.024, 0], [0.026, 0.05], [0.017, 0.075], [0.028, 0.095], [0.017, 0.115], [0.021, 0.15], [0.042, 0.24], [0.044, 0.3], [0.03, 0.4], [0.017, 0.5], [0.015, 0.56], [0.026, 0.585], [0.015, 0.61], [0.018, 0.7], [0.022, 0.78], [0.017, 0.82], [0.026, 0.84], [0.026, 0.88]];
   private bal: THREE.BufferGeometry | null = null;
-  private baluster(g: THREE.Object3D, x: number, y: number, z: number, h: number): void {
+  protected baluster(g: THREE.Object3D, x: number, y: number, z: number, h: number): void {
     this.bal ??= turned(ClayHall.BALUSTER, 9, true, 1.7);
     const m = this.put(g, this.bal, this.k.M.mahogany, x, y, z); m.scale.y = h / 0.88;
   }
   private static RAIL: readonly P2[] = [[-0.03, 0], [-0.034, 0.018], [-0.05, 0.026], [-0.054, 0.05], [-0.045, 0.076], [-0.022, 0.09], [0, 0.093], [0.022, 0.09], [0.045, 0.076], [0.054, 0.05], [0.05, 0.026], [0.034, 0.018], [0.03, 0], [-0.03, 0]];
-  private newel(g: THREE.Object3D, x: number, y: number, z: number, h: number): void {
+  protected newel(g: THREE.Object3D, x: number, y: number, z: number, h: number): void {
     const { M } = this.k;
     this.put(g, softBox(0.2, 0.2, 0.2), M.mahogany, x, y + 0.1, z);
     this.put(g, softBox(0.165, h - 0.3, 0.165), M.mahogany, x, y + h / 2, z);
@@ -252,6 +252,17 @@ export class ClayHall {
     add(g);
   }
 
+  /** The stair carpet over one step: across `cw`, from the back of the tread, over the nosing and down the riser. */
+  protected runner(cx: number, cw: number, top: number, z0: number, D: number, rise: number, e: number, _step: number, carpet: Mat, edge: Mat): void {
+    const { add } = this.k;
+    const lap = (half: number, off: number, m: Mat, lift: number): void => {
+      const prof: P2[] = [[-(D + 0.0), 0.014], [-0.0, 0.014], [0.02, 0.012], [0.034, 0.002], [0.038, -0.02], [0.032, -0.045], [0.014, -0.055], [0.012, -rise + 0.014]];
+      add(new THREE.Mesh(mould(prof.map(([o, u]) => [o + lift * (o > -0.01 ? 1 : 0), u + lift] as const), V(cx + off - half, top, z0), V(cx + off + half, top, z0), V(0, 0, e)), m));
+    };
+    lap(cw / 2, 0, carpet, 0);
+    for (const q of [-1, 1]) { lap(0.022, q * (cw / 2 - 0.075), edge, 0.0025); lap(0.008, q * (cw / 2 - 0.125), edge, 0.0025); }
+  }
+
   /** The grand stair: oak treads with rounded nosings, a deep crimson runner edged in gold, brass rods, turned balusters. */
   stairs(r: Ramp, carpet: Mat, edge: Mat): void {
     const { M, add } = this.k, dz = (r.zEnd - r.zStart) / r.steps, rise = (r.yEnd - r.yStart) / r.steps, W = r.maxX - r.minX, cx = (r.minX + r.maxX) / 2, s = Math.sign(dz);
@@ -262,12 +273,7 @@ export class ClayHall {
       add(g, true);
       // The runner: over the nosing in one soft piece.
       const c = new THREE.Group(), cw = W - 0.7, e = -s;
-      const lap = (half: number, off: number, m: Mat, lift: number): void => {
-        const prof: P2[] = [[-(D + 0.0), 0.014], [-0.0, 0.014], [0.02, 0.012], [0.034, 0.002], [0.038, -0.02], [0.032, -0.045], [0.014, -0.055], [0.012, -rise + 0.014]];
-        add(new THREE.Mesh(mould(prof.map(([o, u]) => [o + lift * (o > -0.01 ? 1 : 0), u + lift] as const), V(cx + off - half, top, z0), V(cx + off + half, top, z0), V(0, 0, e)), m));
-      };
-      lap(cw / 2, 0, carpet, 0);
-      for (const q of [-1, 1]) { lap(0.022, q * (cw / 2 - 0.075), edge, 0.0025); lap(0.008, q * (cw / 2 - 0.125), edge, 0.0025); }
+      this.runner(cx, cw, top, z0, D, rise, e, i, carpet, edge);
       if (i > 0) { this.put(c, new THREE.CylinderGeometry(0.011, 0.011, cw + 0.1, 10).rotateZ(Math.PI / 2), M.brass, cx, top - rise + 0.026, z0 + s * -0.026); for (const q of [-1, 1]) this.put(c, new THREE.SphereGeometry(0.021, 12, 10), M.brass, cx + q * (cw / 2 + 0.055), top - rise + 0.026, z0 - s * 0.026); }
       for (const x of [r.minX - 0.05, r.maxX + 0.05]) for (const f of [0.25, 0.75]) this.baluster(c, x, r.yStart + (i + f) * rise + 0.13, z0 + dz * f, 0.82);
       add(c);
@@ -343,10 +349,11 @@ export class ClayHall {
     for (let i = 1; i < rows; i++) { const y = y0 + (h * i) / rows; this.put(g, mould(bar.map(([a, b]) => [b, a] as const), V(-w / 2, y, 0.01), V(w / 2, y, 0.01), V(0, 0, 1)), frame); }
   }
 
+  protected saint(): THREE.Texture { return saintNana(); }
   /** Saint Nana, over the stairs: a round-headed window with a carved surround. In a group whose origin is the middle of its sill. */
   greatWindow(g: THREE.Object3D, w: number, h: number): THREE.MeshStandardMaterial {
     const { M } = this.k, r = w / 2, sp = h - r;
-    const glass = new THREE.MeshStandardMaterial({ map: saintNana(), emissive: '#ffffff', emissiveMap: saintNana(), emissiveIntensity: 0.55, roughness: 0.25 });
+    const glass = new THREE.MeshStandardMaterial({ map: this.saint(), emissive: '#ffffff', emissiveMap: this.saint(), emissiveIntensity: 0.55, roughness: 0.25 });
     const s = new THREE.Shape(); s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, sp); s.absarc(0, sp, r, 0, Math.PI, false); s.lineTo(-r, 0);
     const geo = new THREE.ShapeGeometry(s, 40), p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h);

@@ -63,7 +63,7 @@ if (arg('hollow', 0)) {
 await MeshoptSimplifier.ready;
 const attrs = new Float32Array(count * 5);
 for (let i = 0; i < count; i++) attrs.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
-const [slim, err] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attrs, 5, [0.4, 0.4, 0.4, 0.6, 0.6], null, arg('tris', 26000) * 3, arg('error', 0.02));
+const [slim, err] = MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attrs, 5, [0.4, 0.4, 0.4, 0.6, 0.6], null, Math.min(index.length, arg('tris', 26000) * 3), arg('error', 0.02));
 index = slim as Uint32Array<ArrayBuffer>;
 await MeshoptEncoder.ready;
 const [remap, used] = MeshoptEncoder.reorderMesh(index, true, true); // (also renumbers `index`)

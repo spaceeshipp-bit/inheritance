@@ -2,7 +2,7 @@
 // posed as a family moment, rendered in candidate art directions so the owner
 // can compare them before approving final graphics.
 //
-//   /lookdev.html?map=manor&look=current|clay|storybook|cel|gorey&shot=family|hall|dinner
+//   /lookdev.html?map=manor&look=current|cast|clay|storybook|cel|gorey&shot=family|hall|dinner
 //   ... &shot=hatch|hatch-dining|hatch-shut|gravy|scullery (the manor's dumbwaiter)
 //   ... &cam=x,y,z,lookx,looky,lookz[,fov] (any shot, from somewhere else)
 //
@@ -29,10 +29,13 @@ import { makeCat, makeHeirloom, makeShards, makeTeacup } from '../render/items.j
 import { AshPrints } from '../render/prints.js';
 import { GravyFx } from '../render/gravy.js';
 import type { AshPrint } from '../../../shared/protocol.js';
+import { loadCast } from '../render/cast/body.js';
+import { cast } from '../render/cast/look.js';
 import { loadClayCast } from '../render/clay/pack.js';
-import { ClayStage, STAGE_DIM } from '../render/clay/stage.js';
+import { castStage } from '../render/cast/hall.js';
+import { ClayStage } from '../render/clay/stage.js';
 
-type Look = 'clay' | 'current' | 'storybook' | 'cel' | 'gorey';
+type Look = 'cast' | 'clay' | 'current' | 'storybook' | 'cel' | 'gorey';
 const q = new URLSearchParams(location.search);
 const look = (q.get('look') ?? 'current') as Look;
 const mapId = (q.get('map') ?? 'manor') as MapId;
@@ -48,6 +51,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
 if (look === 'clay') await loadClayCast();
+if (cast()) await loadCast();
 const scene = new THREE.Scene();
 const view = buildMap(mapId);
 scene.add(view.group);
@@ -311,8 +315,8 @@ function shadows(on: boolean): void {
 
 let draw: () => void = () => renderer.render(scene, camera);
 
-if (look === 'clay') {
-  const stage = new ClayStage(renderer, scene);
+if (look === 'clay' || look === 'cast') {
+  const stage = new ClayStage(renderer, scene, look === 'cast' ? castStage() : undefined), STAGE_DIM = stage.look.dim;
   hemi.intensity *= STAGE_DIM.fill; amb.intensity *= STAGE_DIM.fill;
   if (mapId === 'manor') view.lights[0].light.intensity *= STAGE_DIM.hall;
   const focus = Number(q.get('focus')) || camera.position.distanceTo(new THREE.Vector3(g.x, 1, g.z));

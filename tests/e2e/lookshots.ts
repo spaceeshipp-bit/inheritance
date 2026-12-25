@@ -35,7 +35,8 @@ async function main(): Promise<void> {
     for (const shot of shots) {
       for (const look of looks) {
         const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
-        page.on('pageerror', (e) => console.log(`  page error (${look}): ${e.message}`));
+        let broken = false; // (no use waiting for a page that has fallen over)
+        page.on('pageerror', (e) => { console.log(`  page error (${look}): ${e.message}`); if (!broken) { broken = true; void page.evaluate(() => { (window as unknown as { __lookdev: object }).__lookdev = { ready: true, broken: true }; }); } });
         page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(`  console (${look}): ${m.text().slice(0, 300)}`); });
         await page.goto(`http://127.0.0.1:${port}/lookdev.html?map=${map}&shot=${shot}&look=${look}${baked ? '&baked=1' : ''}${dpr === 2 ? '&dpr=2' : ''}${cam ? `&cam=${cam}` : ''}${extra ? `&${extra}` : ''}`);
         await page.waitForFunction(() => (window as unknown as { __lookdev?: { ready: boolean } }).__lookdev?.ready === true, undefined, { timeout: 120000 });

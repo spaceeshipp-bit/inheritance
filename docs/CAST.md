@@ -31,6 +31,24 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
 7. **Fit:** an entry in `DEFS` (`body.ts`) and its poses, then look: `npx tsx tests/e2e/castshots.ts out.jpg
    "emote=blow-kiss&t=0.6" …`, `tests/e2e/castfilm.ts` for a film, `tests/e2e/clayshots.ts --look cast` in the house.
 
+## The front hall
+
+`hall.ts` (class `CastHall`) and `hall/`. The furniture stands exactly where the plain house has it, so nothing about
+play changes: `manor.ts` asks `CastHall` for a column, a pedestal, a baluster and so on, and each kind of model is
+drawn in one go (`furnish`). Mouldings, beams, curtains and the chandelier are the clay sample's joinery in the new
+wood and marble. The light is the clay sample's stage (`clay/stage.ts`) with `castStage()`'s settings; on the low
+graphics setting that stage is off and only the furniture and materials show.
+
+1. **Draw** (Higgsfield, 2K, the approved front-hall picture as reference): each piece of furniture alone on white;
+   each material flat, evenly lit and repeating; the ancestors four to a sheet, edge to edge.
+2. **Model** (Hyper3D `generate --tier Gen-2.5-High --mesh-mode Raw --format glb`) with a low `--quality`, so that
+   it comes light and its fine carving goes into the pictures: baluster 1200, pedestal, newel and column 4000, frame
+   and table 5000, door and clock 6000, chair 8000. (Made heavy and thinned out here, they stop at about 20,000.)
+3. **Lighten:** `npx tsx scripts/bake-cast.ts in.glb client/src/render/cast/hall/<name>.glb --tris 9000 --colour 1024
+   --detail 1024` (the baluster 512 and 512), and `npx tsx scripts/bake-pictures.ts <folder of originals>
+   client/src/render/cast/hall` for the materials and portraits.
+4. **Look:** `npx tsx tests/e2e/lookshots.ts --shots clay --looks cast --cam 0.9,1.25,4.5,-0.1,1.75,-3,60`.
+
 ## Originals (in the owner's Hyper3D account)
 
 | Piece | Generation |
@@ -38,5 +56,14 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
 | Nana | `a5823ed8-8531-4cdc-9adb-bd07803dcd98`, rigged `6f8a89f4-74db-4214-9db8-c13f42740c4b` |
 | Glasses | `2f09f00f-27ec-493d-8e31-6c6932e1a856` |
 | Cane | `3c84e1fb-b093-4f38-8336-0a59b8ee0ba0` |
+| Hall: baluster | `73ca2fd1-5249-4253-8160-7d0e2061f3ee` |
+| Hall: chair | `60215874-29e9-4b07-b482-c8dccb7cabe7` |
+| Hall: clock | `ffee566d-8d3a-4b25-a7a7-b88d775e703c` |
+| Hall: column | `d7baaf56-ee28-4d2f-bec7-9ea965fe1021` |
+| Hall: door | `6dc66254-b3df-47b1-b220-a33d7d82f67d` |
+| Hall: frame | `90e14d82-1056-4783-9afc-48786bb2917d` |
+| Hall: newel | `a1fd3639-7c5a-4c60-84dc-bfc992932762` |
+| Hall: pedestal | `b6f39569-d9ec-4dbf-935f-b52d7d292cc5` |
+| Hall: table | `734f1da2-f6b2-4793-9702-6f9125885213` |
 
 Hyper3D's balance fell by 9.5 credits over the whole of Nana (560.5 to 551), including two trial models.

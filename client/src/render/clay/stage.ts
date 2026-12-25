@@ -11,6 +11,17 @@ import { windowSlide } from './textures.js';
 
 /** How far the house's own lamps are turned down for it: the fill everywhere, and the great chandelier. */
 export const STAGE_DIM = { fill: 0.42, hall: 0.5 };
+/** What another look (cast/hall.ts) changes about it. */
+export interface StageLook {
+  dim: { fill: number; hall: number };
+  /** What the sun throws on the stairs; how thick the air is; the soft lamp from the front. */
+  slide: THREE.Texture; beam: number; sun: number; lamp: number;
+  /** How much things take from the room round them; how dark corners get; the print: colour kept, how dark its edges, how hard its contrast. */
+  env: number; shade: THREE.Vector3; colour: number; edge: number; punch: number;
+  /** Softness off the subject (1 = the clay sample's). */
+  lens: number;
+}
+const CLAY = (): StageLook => ({ dim: STAGE_DIM, slide: windowSlide(), beam: 0.05, sun: 8.5, lamp: 2, env: 0.62, shade: new THREE.Vector3(0.16, 0.075, 0.06), colour: 1, edge: 0.75, punch: 0.28, lens: 1 });
 const SUN_AT = new THREE.Vector3(3.3, 8.9, -23.2), SUN_TO = new THREE.Vector3(0, 4.5, -12);
 
 const QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -72,11 +83,11 @@ const SOFTEN = `
     gl_FragColor = sum / max(wt, 1e-4);
   }`;
 const LIT = `
-  uniform sampler2D tScene, tAir; varying vec2 vUv;
-  void main(){ vec4 a = texture2D(tAir, vUv); vec3 c = min(texture2D(tScene, vUv).rgb, vec3(24.0)); gl_FragColor = vec4(c * mix(vec3(0.16, 0.075, 0.06), vec3(1.0), a.a) + a.rgb, 1.0); }`;
+  uniform sampler2D tScene, tAir; uniform vec3 shade; varying vec2 vUv;
+  void main(){ vec4 a = texture2D(tAir, vUv); vec3 c = min(texture2D(tScene, vUv).rgb, vec3(24.0)); gl_FragColor = vec4(c * mix(shade, vec3(1.0), a.a) + a.rgb, 1.0); }`;
 const PRINT = `
   ${VIEW}
-  uniform sampler2D tLit; uniform vec2 px; uniform float focus, blur, time, aspect;
+  uniform sampler2D tLit; uniform vec2 px; uniform float focus, blur, time, aspect, colour, edge, punch;
   float coc(float z){ return clamp(abs(1.0 / max(-z, 0.2) - 1.0 / focus) * blur, 0.0, 1.0); }
   void main(){
     float z = viewAt(vUv).z, r = coc(z);
@@ -95,10 +106,10 @@ const PRINT = `
     c = gl_FragColor.rgb;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     // A warm print: umber in the shadows, cream in the lights, colour kept up.
-    c = mix(vec3(l), c, 1.0);
-    c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+    c = mix(vec3(l), c, colour);
+    c = mix(c, c * c * (3.0 - 2.0 * c), punch);
     c += vec3(0.012, 0.004, 0.010) * (1.0 - l); c *= mix(vec3(0.985, 0.985, 1.02), vec3(1.0, 0.995, 0.965), l);
-    vec2 d = (vUv - 0.5) * vec2(1.0, 0.9); c *= 1.0 - smoothstep(0.12, 0.62, dot(d, d) * 1.6) * 0.75;
+    vec2 d = (vUv - 0.5) * vec2(1.0, 0.9); c *= 1.0 - smoothstep(0.12, 0.62, dot(d, d) * 1.6) * edge;
     gl_FragColor = vec4(max(c, 0.0), 1.0);
     #include <colorspace_fragment>
     gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + time) * 43758.5453) - 0.5) * 0.018;
@@ -129,15 +140,15 @@ export class ClayStage {
   private live = true;
   private tick = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene) {
+  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, readonly look: StageLook = CLAY()) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    const dir = SUN_TO.clone().sub(SUN_AT), sun = new THREE.SpotLight('#ffdca6', 8.5, 0, 0.158, 0.02, 0);
+    const dir = SUN_TO.clone().sub(SUN_AT), sun = new THREE.SpotLight('#ffdca6', look.sun, 0, 0.158, 0.02, 0);
     sun.position.copy(SUN_AT);
     sun.target.position.copy(SUN_AT).addScaledVector(dir, 2);
-    sun.map = windowSlide();
+    sun.map = look.slide;
     // From the front windows, over the family's shoulders: broad and soft.
-    const lamp = new THREE.SpotLight('#ffeedb', 2.0, 0, 0.5, 0.9, 0);
+    const lamp = new THREE.SpotLight('#ffeedb', look.lamp, 0, 0.5, 0.9, 0);
     lamp.position.set(5.5, 7.6, 15);
     lamp.target.position.set(-1.4, 0.6, 0);
     for (const [l, near, far, r] of [[sun, 9, 34, 3.2], [lamp, 13, 30, 8]] as const) {
@@ -157,7 +168,7 @@ export class ClayStage {
     const u = (this.u = {
       tDepth: { value: this.rt.depthTexture }, invP: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, invV: { value: new THREE.Matrix4() },
       sunM: { value: sun.shadow.matrix }, sunShadow: { value: null }, slide: { value: sun.map }, px: { value: new THREE.Vector2() }, beam: { value: 0 }, time: { value: 0 }, eye: { value: new THREE.Vector3() },
-      tAir: { value: null }, way: { value: new THREE.Vector2() }, tScene: { value: this.rt.texture }, tLit: { value: this.lit.texture }, focus: { value: 5 }, blur: { value: 1 }, aspect: { value: 1 },
+      tAir: { value: null }, way: { value: new THREE.Vector2() }, tScene: { value: this.rt.texture }, tLit: { value: this.lit.texture }, shade: { value: look.shade }, colour: { value: look.colour }, edge: { value: look.edge }, punch: { value: look.punch }, focus: { value: 5 }, blur: { value: 1 }, aspect: { value: 1 },
     });
     this.passes = { air: pass(AIR, u), soften: pass(SOFTEN, u), lit: pass(LIT, u), print: pass(PRINT, u, true) };
 
@@ -193,7 +204,7 @@ export class ClayStage {
   }
 
   /** The room as it looks from the middle of it, for the gilt, the marble and the eyes to reflect. */
-  private look(): void {
+  private reflections(): void {
     if (this.env || !this.map) return;
     const pm = new THREE.PMREMGenerator(this.renderer), v = this.dust.visible;
     this.dust.visible = false;
@@ -221,11 +232,11 @@ export class ClayStage {
   /** Before drawing the scene by any route (Grandma's eyes draw it their own way): shadows, reflections in things, the light level. */
   ready(level: number): void {
     this.cast();
-    this.look();
+    this.reflections();
     // One lamp's shadows a frame, turn about: nobody moves far in a sixtieth of a second.
     const t = this.tick++;
     this.lights.forEach((l, i) => { l.shadow.autoUpdate = false; if (t < 2 || t % 2 === i) l.shadow.needsUpdate = true; });
-    this.scene.environmentIntensity = 0.62 * level;
+    this.scene.environmentIntensity = this.look.env * level;
   }
 
   /** The room upside down, as the polished floor sees it. */
@@ -289,11 +300,11 @@ export class ClayStage {
 
     u.invP.value.copy(cam.projectionMatrixInverse); u.proj.value.copy(cam.projectionMatrix); u.invV.value.copy(cam.matrixWorld); u.eye.value.copy(cam.position);
     u.sunShadow.value = this.lights[0].shadow.map?.texture ?? null;
-    u.beam.value = 0.05 * level;
+    u.beam.value = this.look.beam * level;
     this.focus += ((o.focus ?? 5) - this.focus) * 0.15;
     if (o.time === 0) this.focus = o.focus ?? 5;
     u.focus.value = Math.max(0.8, this.focus);
-    u.blur.value = (o.lens ?? 0.5) * 3;
+    u.blur.value = (o.lens ?? 0.5) * 3 * this.look.lens;
     const run = (q: FullScreenQuad, to: THREE.WebGLRenderTarget | null): void => { r.setRenderTarget(to); q.render(r); };
     run(this.passes.air, this.air);
     u.tAir.value = this.air.texture; u.way.value.set(1, 0); run(this.passes.soften, this.air2);

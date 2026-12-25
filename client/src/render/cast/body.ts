@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { EmoteId } from '../../../../shared/emotes.js';
 import type { CharSnap } from '../../../../shared/types.js';
+import { loadHall } from './hall.js';
 import { Mix, Moves, Swing } from './moves.js';
 import { DANCES, FACES, HAND, ON_CANE as ON_CANE_POSE, nanaPose, type Curl, type FaceName, type HandPose } from './poses.js';
 
@@ -37,6 +38,7 @@ let loading: Promise<void> | null = null;
 /** Fetch the cast (once). If it cannot be had, everyone keeps the ordinary look. */
 export function loadCast(): Promise<void> {
   return (loading ??= (async () => {
+    const hall = loadHall().catch((e: unknown) => console.warn('[cast] no hall, keeping the ordinary one:', e));
     const L = new GLTFLoader();
     try {
       const [nana, cane, specs, faces, moves] = await Promise.all([
@@ -55,6 +57,7 @@ export function loadCast(): Promise<void> {
       }
       bodies.set('nana', { scene: nana.scene, faces, moves: new Moves(moves) });
     } catch (e) { console.warn('[cast] could not load, keeping the ordinary look:', e); }
+    await hall;
   })());
 }
 export const castReady = (k: CastKind): boolean => bodies.has(k);
