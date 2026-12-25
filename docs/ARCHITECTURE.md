@@ -56,7 +56,7 @@ Imports between folders use relative paths with `.js` extensions
 
 - **Rooms:** clients connect to `/ws` and send `hello {name, room, protocol, token?}`. Room codes are
   5 characters from A–Z and 2–9 excluding I and O; an empty room string creates a new room. The first
-  player is host. `welcome` returns a token; sending it again in `hello` within `DISCONNECT.cousinRejoin`
+  player is host (if they drop out somebody else minds the room until they are back). `welcome` returns a token; sending it again in `hello` within `DISCONNECT.cousinRejoin`
   seconds rejoins the same player.
 - **Lobby:** players tick "Willing to be Grandma"; the host sets options (`fullMatch`, `fillBots`,
   `pushGrandma`) and sends `start`. Start needs 5+ players counting bots (with `fillBots` the server adds

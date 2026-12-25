@@ -10,6 +10,7 @@ import { Predictor } from '../../client/src/predict.js';
 import { TICK_HZ } from '../../shared/constants.js';
 import { NetLink, parseNetSim, type NetSimConfig } from '../../shared/netsim.js';
 import type { InputMsg } from '../../shared/protocol.js';
+import type { CharSnap } from '../../shared/types.js';
 import { makeRng } from '../../server/match.js';
 import { humanMatch, place, type Snap } from './scenario.js';
 
@@ -163,6 +164,25 @@ describe('prediction (GDD gate 3)', () => {
       // ...and the worst is a short slide, never a jump (the client blends it out over a few frames).
       expect(Math.max(...all)).toBeLessThan(0.5);
       console.log(`[prediction ${rtt} ms] snapshots ${all.length}, p95 ${(pct(all, 95) * 100).toFixed(1)} cm, p99 ${(pct(all, 99) * 100).toFixed(1)} cm, max ${(Math.max(...all) * 100).toFixed(1)} cm, repeats ${repeats}, late inputs ${late}`);
+    });
+  }
+});
+
+describe('shut in', () => {
+  const input = (seq: number): InputMsg => ({ t: 'input', seq, move: { x: 0, z: 1 }, yaw: 0, pitch: 0, run: true, sneak: false, jump: false, whisper: false, primary: false, secondary: false, shove: false, interact: false, plant: false });
+  const at = { x: 6.4, y: 1.2, z: -11.7 };
+  const snap = (over: Partial<CharSnap>): CharSnap => ({ id: 'a', role: 'cousin', pos: { ...at }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, state: 'normal', ack: 0, ...over } as CharSnap);
+  for (const [what, over] of [['the dumbwaiter', { riding: 'Dumbwaiter hatch hall' }], ['a coffin', { buried: 'Oak coffin' }]] as const) {
+    it(`holding the keys down in ${what} does not walk your own screen out of it`, () => {
+      const p = new Predictor();
+      p.reconcile(snap({}));
+      expect(p.active).toBe(true);
+      p.reconcile(snap(over as Partial<CharSnap>));
+      for (let i = 1; i <= 30; i++) p.input(input(i), 'cousin', false);
+      expect(p.sample(STEP)).toBeNull();
+      // Out again: prediction picks up from wherever the server says.
+      p.reconcile(snap({ pos: { x: 18.4, y: 0, z: 1.2 }, ack: 30 }));
+      expect(p.sample(STEP)!.pos.x).toBeCloseTo(18.4, 3);
     });
   }
 });

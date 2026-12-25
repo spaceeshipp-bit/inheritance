@@ -154,6 +154,7 @@ export async function run(): Promise<Report> {
     const annId = await ann.id();
     await ann.page.reload();
     r.check('the host reloads and has her seat too', await ann.waitFor('back', async () => (await ann.room()) === room && (await ann.id()) === annId, 15000));
+    r.check('…and is still the host', srv.rooms.rooms.get(room)?.hostId === annId);
 
     // ── 5. An explicit name-and-room link still joins at once ──
     await cy.goto(`${base}/?name=Cy&room=${room}`);

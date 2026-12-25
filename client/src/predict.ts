@@ -21,7 +21,7 @@ export class Predictor {
   private offset: Vec3 = { x: 0, y: 0, z: 0 };
   private role: Role = 'cousin';
   private parchment = false;
-  /** False while ragdolled/asleep or before the server sends `ack`: callers fall back to extrapolation. */
+  /** False while ragdolled, asleep or shut in something, or before the server sends `ack`: callers fall back to extrapolation. */
   active = false;
   /** How far the latest snapshot moved our predicted position (m); 0 when the prediction was exact. */
   lastError = 0;
@@ -48,7 +48,8 @@ export class Predictor {
 
   /** A snapshot of our character arrived: rebase and replay. */
   reconcile(me: CharSnap): void {
-    const usable = me.state === 'normal' && typeof me.ack === 'number';
+    // Shut in a coffin or the dumbwaiter the server keeps us where we are, whatever keys are down.
+    const usable = me.state === 'normal' && !me.buried && !me.riding && typeof me.ack === 'number';
     if (!usable) { this.active = false; this.body = null; return; }
     const shownBefore = this.body && this.active ? this.display(false) : null;
     const predicted = this.body && this.active ? { ...this.body.pos } : null;

@@ -1,6 +1,7 @@
 // Review findings S7, S3, S9, S18 and S20 against the real HTTP + WebSocket
 // server (startServer on a random port 40000-49999), with `ws` clients and the
 // real client Net class over real sockets.
+import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
@@ -181,11 +182,13 @@ describe('S3 on the wire: a reader that falls behind', () => {
       const wb = await b.welcome();
       (b.ws as unknown as { _socket: { pause(): void } })._socket.pause(); // Bob stops reading
       const room = srv.rooms.rooms.get(wa.room)!;
-      const offer = JSON.stringify({ t: 'rtc', to: wb.you, data: { type: 'offer', sdp: 'v=0\r\n' + 'a'.repeat(16000) } });
+      // (Noise, and different every time: the connection is compressed, so a repeated letter would never pile up.)
+      const noise = (): string => randomBytes(12000).toString('base64');
+      const offer = (): string => JSON.stringify({ t: 'rtc', to: wb.you, data: { type: 'offer', sdp: 'v=0\r\n' + noise() } });
       const t0 = Date.now();
       let sent = 0;
       while (room.players.get(wb.you)?.conn && Date.now() - t0 < 8000) {
-        for (let i = 0; i < 40; i++) { a.ws.send(offer); sent++; }
+        for (let i = 0; i < 40; i++) { a.ws.send(offer()); sent++; }
         await sleep(5);
       }
       expect(room.players.get(wb.you)?.conn ?? null).toBeNull();
@@ -199,6 +202,45 @@ describe('S3 on the wire: a reader that falls behind', () => {
       await srv.close();
     }
   }, 15000);
+});
+
+describe('the host drops out', () => {
+  it('somebody minds the room, and the host has it back on returning', async () => {
+    const srv = await start();
+    const url = `ws://127.0.0.1:${srv.port}/ws`;
+    const all: Client[] = [];
+    const join = async (name: string, room = '', token?: string): Promise<{ c: Client; id: string; token: string; room: string }> => {
+      const c = new Client(url);
+      all.push(c);
+      await c.open;
+      c.send({ t: 'hello', name, room, protocol: PROTOCOL_VERSION, ...(token ? { token } : {}) });
+      const w = await c.welcome();
+      return { c, id: w.you, token: w.token, room: w.room };
+    };
+    try {
+      const ann = await join('Ann');
+      const bob = await join('Bob', ann.room);
+      const cy = await join('Cy', ann.room);
+      const room = srv.rooms.rooms.get(ann.room)!;
+      expect(room.hostId).toBe(ann.id);
+      ann.c.ws.close();
+      await until(() => room.hostId === bob.id, 3000, 'Bob minding the room');
+      // Bob goes too: it is still Ann's, whoever is minding it.
+      bob.c.ws.close();
+      await until(() => room.hostId === cy.id, 3000, 'Cy minding the room');
+      await join('Bob', ann.room, bob.token);
+      expect(room.hostId).toBe(cy.id);
+      const back = await join('Ann', ann.room, ann.token);
+      expect(back.id).toBe(ann.id);
+      expect(room.hostId).toBe(ann.id);
+      // Having had it back, she can lose it again in the ordinary way.
+      back.c.ws.close();
+      await until(() => room.hostId !== ann.id, 3000, 'somebody minding the room again');
+    } finally {
+      shut(all);
+      await srv.close();
+    }
+  });
 });
 
 describe('the client Net class over a real server', () => {

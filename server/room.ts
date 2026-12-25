@@ -324,6 +324,8 @@ export class RoomManager {
 export class Room {
   readonly players = new Map<string, RoomPlayer>();
   hostId = '';
+  /** A host who dropped out: whoever has the job now is minding it until they are back (or their seat is given up). */
+  private hostAway = '';
   options: MatchOptions = { fullMatch: false, fillBots: true, pushGrandma: false, map: 'manor' };
   match: Match | null = null;
   lastGrandmaId: string | null = null;
@@ -400,7 +402,8 @@ export class Room {
     this.emptySince = null;
     this.sendTo(p.id, { t: 'welcome', you: p.id, token: p.token, room: this.code, protocol: PROTOCOL_VERSION });
     this.sendIce(p);
-    if (!this.players.get(this.hostId)?.conn) this.hostId = p.id;
+    if (this.hostAway === p.id || !this.players.get(this.hostId)?.conn) this.hostId = p.id;
+    if (this.hostAway === p.id) this.hostAway = '';
     if (this.match) {
       this.match.setConnected(p.id, true);
       // A second tab that replaced a live one never went through a disconnect:
@@ -418,6 +421,8 @@ export class Room {
     p.disconnectedAt = this.mgr.now();
     this.match?.setConnected(p.id, false);
     if (this.hostId === p.id) {
+      // (The first to go is the one it belongs to, however many mind it after them.)
+      this.hostAway ||= p.id;
       const next = this.connectedHumans()[0];
       if (next) this.hostId = next.id;
     }
@@ -430,6 +435,7 @@ export class Room {
   private remove(p: RoomPlayer): void {
     this.players.delete(p.id);
     this.mgr.forgetToken(p.token);
+    if (this.hostAway === p.id) this.hostAway = '';
     if (this.hostId === p.id) this.hostId = this.connectedHumans()[0]?.id ?? '';
   }
 
