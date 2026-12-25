@@ -3,9 +3,9 @@
 // will (using the real shared/will.ts rules). Not the server's physics: just
 // enough to exercise the client.
 import {
-  COUSIN, GRANDMA, GRAVITY, HEARING_AID, HEIRLOOM, QUICKCHAT, RAGDOLL_TIME, SPECTACLES, STORM, VOICE, WILL, WISH,
+  COUSIN, DUMBWAITER, GRANDMA, GRAVITY, HEARING_AID, HEIRLOOM, QUICKCHAT, RAGDOLL_TIME, SPECTACLES, STORM, VOICE, WILL, WISH,
 } from '../../../shared/constants.js';
-import { HEIRLOOM_SPOTS, HEIRLOOM_VARIANTS, SPAWNS, groundHeight } from '../../../shared/map.js';
+import { HEIRLOOM_SPOTS, HEIRLOOM_VARIANTS, MAPS, SPAWNS, groundHeight } from '../../../shared/map.js';
 import type { GameEvent, InputMsg, GrandmaAction } from '../../../shared/protocol.js';
 import { canSee, dist, flatDist, forward, hearingBand, scrambleText } from '../../../shared/senses.js';
 import type { CharSnap, CousinInfo, PropSnap, Vec3, WishInfo } from '../../../shared/types.js';
@@ -65,7 +65,11 @@ export interface SimConfig {
   holding?: boolean;
   /** An heirloom breaks a few metres in front of the player at 2.5 s. */
   smash?: boolean;
+  /** The dumbwaiter: 'you' stand by the hatch under the gallery with a cousin in front of it; or you are the cousin ('me'), shoved in at 1.5 s. */
+  hatch?: 'you' | 'me';
 }
+
+const DW = MAPS.manor.dumbwaiter;
 
 export class MockSim {
   chars = new Map<string, SimChar>();
@@ -165,6 +169,7 @@ export class MockSim {
       const it = victim ? this.props.get(`item-${victim.id}`) : undefined;
       if (it) { it.heldBy = me.id; me.holding = it.id; }
     }
+    if (c.hatch) this.hatchScene(c.hatch);
     if (c.smash) {
       this.at(2.5, () => {
         const m = this.chars.get(c.me);
@@ -183,6 +188,67 @@ export class MockSim {
         best.pos = { x, y: groundHeight(x, z, best.pos.y - 0.5), z };
         this.c.emit({ e: 'crash', pos: { ...best.pos }, heirloom: best.id, ...(best.favourite ? { favourite: true } : {}) });
       });
+    }
+  }
+
+  /** Who is in the dumbwaiter, and how long gravy stays on whom. */
+  private ride: { id: string; label: string; until: number; rang: number } | null = null;
+  private gravyUntil = new Map<string, number>();
+  private trail = new Map<string, { at: Vec3; side: 0 | 1 }>();
+
+  private hatchScene(which: 'you' | 'me'): void {
+    this.script = [];
+    const me = this.chars.get(this.c.me);
+    const bot = [...this.chars.values()].find((x) => x.bot && x.role === 'cousin');
+    if (!me || !bot) return;
+    for (const ch of this.chars.values()) if (ch.bot) { ch.wait = 1e9; ch.nextAct = 1e9; }
+    const [front, behind] = which === 'you' ? [bot, me] : [me, bot];
+    front.pos = { x: 6.4, y: 0, z: -10.9 };
+    behind.pos = { x: 6.4, y: 0, z: -9.9 };
+    behind.yaw = 0;
+    front.yaw = which === 'you' ? Math.PI : 0;
+    if (which === 'me') this.at(6, () => this.shove(bot.id, me.id));
+  }
+
+  /** The dumbwaiter: knocked against a hatch, down they go; and gravy, for those who have been. */
+  private dumbwaiter(now: number): void {
+    if (!DW) return;
+    if (!this.ride) for (const ch of this.chars.values()) {
+      if (ch.role !== 'cousin' || ch.state !== 'ragdoll') continue;
+      const b = MAPS.manor.boxes.find((x) => DW.hatches.some((h) => h.label === x.label) && ch.pos.y < 1
+        && ch.pos.x > x.min.x - 0.6 && ch.pos.x < x.max.x + 0.6 && ch.pos.z > x.min.z - 0.6 && ch.pos.z < x.max.z + 0.6);
+      if (!b?.label) continue;
+      this.c.emit({ e: 'dumbwaiter', id: ch.id, pos: { ...ch.pos } });
+      this.ride = { id: ch.id, label: b.label, until: now + DUMBWAITER.ride, rang: 0 };
+      // Out of the way, as on the server: nobody should ever see this place.
+      ch.pos = { x: 18.4, y: -20, z: 2 }; ch.vel = { x: 0, y: 0, z: 0 }; ch.state = 'normal'; ch.ragdollT = 0;
+      break;
+    }
+    const r = this.ride, ch = r && this.chars.get(r.id);
+    if (r && ch) {
+      const hatch = MAPS.manor.boxes.find((x) => x.label === r.label)!;
+      const wants = ch.bot ? now - r.rang > 1.1 : this.pressed.delete('interact');
+      if (wants && now - r.rang > DUMBWAITER.ringGap) {
+        r.rang = now;
+        this.c.emit({ e: 'ring', pos: { x: (hatch.min.x + hatch.max.x) / 2, y: 1, z: (hatch.min.z + hatch.max.z) / 2 } });
+      }
+      if (now >= r.until) {
+        this.ride = null;
+        ch.pos = { ...DW.out }; ch.yaw = DW.yaw; ch.state = 'ragdoll'; ch.ragdollT = RAGDOLL_TIME * 0.6; ch.vel = { x: 0, y: 1, z: -1.5 };
+        this.gravyUntil.set(ch.id, now + DUMBWAITER.gravy);
+        if (ch.bot) { ch.wait = 2; ch.path = [{ x: 18.4, y: 0, z: -2 }, { x: 14, y: 0, z: -3 }]; }
+        this.c.emit({ e: 'delivered', id: ch.id, pos: { ...DW.out } });
+      }
+    }
+    for (const [id, until] of this.gravyUntil) {
+      const g = this.chars.get(id);
+      if (!g || now > until || this.ride?.id === id) { this.gravyUntil.delete(id); this.trail.delete(id); continue; }
+      const tr = this.trail.get(id);
+      if (!tr) { this.trail.set(id, { at: { ...g.pos }, side: 0 }); continue; }
+      const dx = g.pos.x - tr.at.x, dz = g.pos.z - tr.at.z;
+      if (g.state !== 'normal' || Math.hypot(dx, dz) < DUMBWAITER.stride) continue;
+      this.trail.set(id, { at: { ...g.pos }, side: tr.side ? 0 : 1 });
+      this.c.emit({ e: 'prints', prints: [{ x: g.pos.x, y: g.pos.y, z: g.pos.z, yaw: Math.atan2(-dx, -dz), side: tr.side, t: now, gravy: true }] });
     }
   }
 
@@ -351,7 +417,8 @@ export class MockSim {
       }
     }
 
-    for (const ch of this.chars.values()) this.stepChar(ch, dt, now);
+    this.dumbwaiter(now);
+    for (const ch of this.chars.values()) if (ch.id !== this.ride?.id) this.stepChar(ch, dt, now);
     this.stepProps(dt, now);
 
     // Leader glow.
@@ -551,6 +618,8 @@ export class MockSim {
       void _t; void _p; void _w; void _n; void _b;
       const out: CharSnap = { ...snap, pos: { ...c.pos }, vel: { ...c.vel } };
       if (c.id === this.c.me) out.ack = this.ack;
+      if (this.ride?.id === c.id) out.riding = this.ride.label;
+      if (this.gravyUntil.has(c.id)) out.gravy = true;
       return out;
     });
   }

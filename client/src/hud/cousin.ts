@@ -43,17 +43,23 @@ export interface PromptCtx {
   /** This house's tannoy, if it has one. */
   tannoy?: { at: Vec3 } | null;
   /** Where a good shove does extra damage (open coffins, a ship's rail): footprints and what the prompt says. */
-  hazards?: { min: Vec3; max: Vec3; word: string }[];
+  hazards?: Hazard[];
 }
 
-/** A map's shove hazards: its open coffins ("into the coffin") and its drops over the side ("overboard"). */
-const hazardCache = new Map<string, { min: Vec3; max: Vec3; word: string }[]>();
-function hazardsOf(id: string | undefined): { min: Vec3; max: Vec3; word: string }[] {
+/** `floor`: only for somebody standing on that floor (the hatch under the gallery is not for people up on it). */
+export interface Hazard { min: Vec3; max: Vec3; word: string; floor?: number }
+
+const HATCH_WORD = 'into the dumbwaiter';
+
+/** A map's shove hazards: its open coffins ("into the coffin"), its dumbwaiter's hatches, and its drops over the side ("overboard"). */
+const hazardCache = new Map<string, Hazard[]>();
+export function hazardsOf(id: string | undefined): Hazard[] {
   const def = mapById(id);
   let out = hazardCache.get(def.id);
   if (!out) {
     out = [
       ...(def.coffins ?? []).flatMap((cf) => def.boxes.filter((b) => b.label === cf.label).map((b) => ({ min: b.min, max: b.max, word: 'into the coffin' }))),
+      ...(def.dumbwaiter?.hatches ?? []).flatMap((h) => def.boxes.filter((b) => b.label === h.label).map((b) => ({ min: b.min, max: b.max, word: HATCH_WORD, floor: b.min.y }))),
       ...(def.drops ?? []).map((d) => ({ min: d.min, max: d.max, word: 'overboard' })),
     ];
     hazardCache.set(def.id, out);
@@ -65,8 +71,9 @@ function hazardsOf(id: string | undefined): { min: Vec3; max: Vec3; word: string
 const HAZARD_NEAR = 1.5;
 
 /** The hazard `p` stands by, if any (flat distance to its footprint). */
-export function hazardBy(p: Vec3, hazards: { min: Vec3; max: Vec3; word: string }[] | undefined): string | null {
+export function hazardBy(p: Vec3, hazards: readonly Hazard[] | undefined): string | null {
   for (const h of hazards ?? []) {
+    if (h.floor !== undefined && Math.abs(p.y - h.floor) > 1) continue;
     const dx = Math.max(h.min.x - p.x, 0, p.x - h.max.x), dz = Math.max(h.min.z - p.z, 0, p.z - h.max.z);
     if (Math.hypot(dx, dz) <= HAZARD_NEAR) return h.word;
   }
@@ -89,13 +96,16 @@ function wants(kind: WishInfo['kind'] | null, p: PropSnap): boolean {
   return (kind === 'tea' && p.kind === 'teacup') || (kind === 'pills' && p.kind === 'pills') || (kind === 'fetch-cat' && p.kind === 'cat');
 }
 
+/** In a coffin or the dumbwaiter: nobody can get at them, nor they at anybody. */
+const shutIn = (c: CharSnap): boolean => !!c.buried || !!c.riding;
+
 /** The character a shove would hit right now, by the server's rule (nearest in front within range). */
 export function shoveTarget(me: CharSnap, chars: Iterable<CharSnap>, pushGrandma: boolean): CharSnap | null {
   const f = forward(me.yaw);
   let best: CharSnap | null = null;
   let bestD = Infinity;
   for (const o of chars) {
-    if (o.id === me.id || o.state === 'sleeping') continue;
+    if (o.id === me.id || o.state === 'sleeping' || shutIn(o)) continue;
     if (o.role === 'grandma' && !pushGrandma) continue;
     const dx = o.pos.x - me.pos.x, dz = o.pos.z - me.pos.z;
     const d = Math.hypot(dx, dz);
@@ -110,7 +120,7 @@ export function shoveTarget(me: CharSnap, chars: Iterable<CharSnap>, pushGrandma
 function markOf(me: CharSnap, chars: Iterable<CharSnap>, props: PropSnap[]): { c: CharSnap; d: number } | null {
   let best: { c: CharSnap; d: number } | null = null;
   for (const o of chars) {
-    if (o.id === me.id || o.role !== 'cousin' || o.state === 'sleeping') continue;
+    if (o.id === me.id || o.role !== 'cousin' || o.state === 'sleeping' || shutIn(o)) continue;
     const it = props.find((p) => p.kind === 'item' && p.owner === o.id);
     if (!it || it.heldBy !== o.id || o.holding === it.id) continue;
     if (Math.abs(o.pos.y - me.pos.y) > 1.2) continue;
@@ -131,7 +141,7 @@ export function rankPrompts(c: PromptCtx): Prompt[] {
   const props = [...c.props];
   const others = [...c.chars].filter((o) => o.id !== c.selfId);
   if (me.state === 'ragdoll') return [{ key: '', text: 'Oof!', sabotage: false, score: 100 }];
-  if (me.state !== 'normal') return [];
+  if (me.state !== 'normal' || shutIn(me)) return [];
   const out: Prompt[] = [];
   if (c.summonLeft !== null) out.push({ key: '', text: `Nana summons everyone! Get to her (${Math.ceil(c.summonLeft)}s)`, sabotage: false, score: 100 });
   const nanaD = g ? flatDist(me.pos, g.pos) : Infinity;
@@ -183,7 +193,9 @@ export function rankPrompts(c: PromptCtx): Prompt[] {
   }
   const tgt = shoveTarget(me, others, c.pushGrandma);
   if (tgt) {
-    const by = tgt.role === 'cousin' ? hazardBy(tgt.pos, c.hazards) : null;
+    // One car: while somebody is in the dumbwaiter, its doors are shut to everybody else.
+    const open = others.some((o) => o.riding) ? c.hazards?.filter((h) => h.word !== HATCH_WORD) : c.hazards;
+    const by = tgt.role === 'cousin' ? hazardBy(tgt.pos, open) : null;
     out.push({ key: k.shove, text: `Shove ${tgt.role === 'grandma' ? 'Nana' : c.name(tgt.id)}${by ? ` ${by}` : ''}`, sabotage: true, score: by ? 80 : 70 });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 3);

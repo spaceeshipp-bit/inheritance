@@ -5,15 +5,18 @@
 // the next-visit line (P5), first-visit coaching order (P3), caption
 // directions, and that the band patterns cover every cousin slot.
 import { describe, expect, it } from 'vitest';
-import { COUSIN, COUSINS, VISITS, WILL } from '../../shared/constants.js';
+import { COUSIN, COUSINS, DUMBWAITER, VISITS, WILL } from '../../shared/constants.js';
 import type { CharSnap, Moment, PropSnap } from '../../shared/types.js';
 import { stackTags, TAG_RANGE } from '../../client/src/hud/bubbles.js';
 import { whereFrom } from '../../client/src/hud/captions.js';
 import { pickTip, TIPS, type CoachState } from '../../client/src/hud/coach.js';
-import { rankPrompts, shoveTarget, type PromptCtx } from '../../client/src/hud/cousin.js';
+import { hazardsOf, rankPrompts, shoveTarget, type PromptCtx } from '../../client/src/hud/cousin.js';
 import { PING_BRIGHT_MS } from '../../client/src/hud/grandma.js';
 import { cleanName, cleanText, isBotName, nameOf } from '../../client/src/hud/ident.js';
 import { BLOCK_TEXT, blockedBy, dragRange } from '../../client/src/hud/parchment.js';
+import { mapWords } from '../../client/src/hud/mapwords.js';
+import { floorCall } from '../../client/src/hud/shaft.js';
+import { GravyClock, dryness } from '../../client/src/render/gravy.js';
 import { nextVisitText, ROLE_GOAL } from '../../client/src/hud/phases.js';
 import { listNames, pickMoments, planReading } from '../../client/src/hud/reading.js';
 import { edgePoint, type Rect } from '../../client/src/hud/types.js';
@@ -49,6 +52,56 @@ describe('shove prompts name the hazard', () => {
   it('nowhere near one: a plain shove', () => {
     const far = { ...coffin, min: { x: 5, y: 0, z: 5 }, max: { x: 6, y: 1, z: 6 } };
     expect(rankPrompts(ctx(me, [bea], [], { hazards: [far] })).find((x) => x.text.startsWith('Shove'))?.text).toBe('Shove BEA');
+  });
+});
+
+describe("the manor's dumbwaiter", () => {
+  const hatches = hazardsOf('manor');
+  // Under the gallery, facing the hatch (z -12), with a cousin in between.
+  const me = char('me', 6.4, -9.9), bea = char('bea', 6.4, -10.9);
+  it('a cousin by a hatch: "into the dumbwaiter", ranked like a coffin', () => {
+    expect(hatches).toHaveLength(2);
+    expect(rankPrompts(ctx(me, [bea], [], { hazards: hatches }))[0]).toMatchObject({ text: 'Shove BEA into the dumbwaiter', score: 80 });
+  });
+  it('not up on the gallery above it, nor while somebody is already in it', () => {
+    const up = (c: CharSnap): CharSnap => ({ ...c, pos: { ...c.pos, y: 3 } });
+    expect(rankPrompts(ctx(up(me), [up(bea)], [], { hazards: hatches }))[0].text).toBe('Shove BEA');
+    const gus = char('gus', 18, 2, { riding: 'Dumbwaiter hatch hall' });
+    expect(rankPrompts(ctx(me, [bea, gus], [], { hazards: hatches }))[0].text).toBe('Shove BEA');
+  });
+  it('whoever is in it can be neither shoved nor robbed, and can do neither', () => {
+    const inside = { ...bea, riding: 'Dumbwaiter hatch hall' };
+    expect(rankPrompts(ctx(me, [inside], [item('bea', 'bea')], { hazards: hatches }))).toEqual([]);
+    expect(rankPrompts(ctx({ ...me, riding: 'Dumbwaiter hatch hall' }, [bea], [item('bea', 'bea')]))).toEqual([]);
+  });
+  it('the role card tells cousins about it', () => { expect(mapWords('manor').tip).toMatch(/dumbwaiter/i); });
+  it('the floors are called in order on the way down', () => {
+    const calls = [0, DUMBWAITER.ride * 0.5, DUMBWAITER.ride * 0.99].map(floorCall);
+    expect(new Set(calls).size).toBe(3);
+    expect(floorCall(DUMBWAITER.ride + 5)).toBe(calls[2]);
+  });
+});
+
+describe('gravy (render/gravy.ts)', () => {
+  it('dries: glossy at first, gone by the end', () => {
+    expect(dryness(0)).toBe(0);
+    expect(dryness(DUMBWAITER.gravy * 0.25)).toBe(0);
+    expect(dryness(DUMBWAITER.gravy)).toBe(1);
+    for (let t = 1; t < 30; t++) expect(dryness(t)).toBeGreaterThanOrEqual(dryness(t - 1));
+  });
+  it('losing sight of somebody does not wet them again; another trip down does', () => {
+    const c = new GravyClock();
+    c.update(false, true, 0.1);
+    expect(c).toMatchObject({ on: true, age: 0 });
+    c.update(false, true, 10);
+    c.update(false, false, 5);
+    expect(c.on).toBe(false);
+    c.update(false, true, 1);
+    expect(c.age).toBe(16);
+    c.update(true, true, 3);
+    expect(c.on).toBe(false);
+    c.update(false, true, 0.1);
+    expect(c.age).toBe(0);
   });
 });
 

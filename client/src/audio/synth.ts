@@ -12,6 +12,8 @@ export type SfxKind =
   | 'yowl'
   /** Knuckles on a coffin lid, from the inside; the lid slamming. */
   | 'knock' | 'slam'
+  /** The dumbwaiter: its doors clapping shut, the rope and its pulley, the bell on its spring, and what lands at the bottom. */
+  | 'hatch' | 'hoist' | 'jingle' | 'splat'
   /** The tannoy's two-note chime before an announcement. */
   | 'dingdong'
   | 'whoosh' | EmoteSound;
@@ -225,6 +227,62 @@ export function synth(kind: SfxKind, s: SynthCtx): number {
       const n = noiseSrc(s, t, 0.12);
       n.connect(filter(ctx, 'bandpass', 700, 1.2)).connect(env(ctx, t, 0.001, 0.8, 0.1)).connect(out);
       return 0.7;
+    }
+    case 'hatch': {
+      // Two wooden doors meeting, their brass rattling after.
+      for (const [dt, f, a] of [[0, 150, 1], [0.045, 190, 0.7]] as const) {
+        tone(s, 'triangle', f, f * 0.45, t + dt, 0.2).connect(env(ctx, t + dt, 0.002, a, 0.16)).connect(out);
+        noiseSrc(s, t + dt, 0.08).connect(filter(ctx, 'bandpass', 1300, 1)).connect(env(ctx, t + dt, 0.001, a, 0.06)).connect(out);
+      }
+      for (let i = 0; i < 6; i++) {
+        const t0 = t + 0.09 + i * 0.05 + rand() * 0.015, f = 2300 + rand() * 1500;
+        tone(s, 'square', f, f * 0.97, t0, 0.05).connect(filter(ctx, 'bandpass', f, 6)).connect(env(ctx, t0, 0.001, 0.2 * 0.75 ** i, 0.04)).connect(out);
+      }
+      return 0.6;
+    }
+    case 'hoist': {
+      // Down it goes: the rope grumbling round, and a pulley nobody has oiled since the war, a squeak a turn.
+      const D = 4.6;
+      const rope = ctx.createGain();
+      rope.gain.setValueAtTime(0.0001, t);
+      rope.gain.linearRampToValueAtTime(0.45, t + 0.4);
+      rope.gain.setValueAtTime(0.45, t + D - 0.4);
+      rope.gain.linearRampToValueAtTime(0.0001, t + D);
+      noiseSrc(s, t, D).connect(filter(ctx, 'bandpass', 240, 1.4)).connect(rope).connect(out);
+      for (let t0 = t + 0.35, i = 0; t0 < t + D - 0.35; t0 += 0.52 + rand() * 0.05, i++) {
+        // Eee-orr: up on the pull, down on the let-go.
+        const up = 760 + rand() * 70 + (i % 3) * 25;
+        const eee = tone(s, 'sawtooth', up, up * 1.55, t0, 0.17);
+        eee.connect(filter(ctx, 'bandpass', 1900, 5)).connect(env(ctx, t0, 0.04, 0.75, 0.14)).connect(out);
+        const orr = tone(s, 'sawtooth', up * 1.1, up * 0.72, t0 + 0.24, 0.13);
+        orr.connect(filter(ctx, 'bandpass', 1300, 5)).connect(env(ctx, t0 + 0.24, 0.03, 0.45, 0.11)).connect(out);
+      }
+      return D;
+    }
+    case 'jingle': {
+      // A servants' bell yanked on its spring: the clapper goes back and forth, slower and softer.
+      let t0 = t;
+      for (let i = 0; i < 9; i++) {
+        const a = 0.34 * 0.76 ** i, f = i % 2 ? 2190 : 2093;
+        for (const [m, g] of [[1, 1], [2.76, 0.45], [5.4, 0.18]] as const) tone(s, 'sine', f * m, f * m, t0, 0.35).connect(env(ctx, t0, 0.001, a * g, 0.3)).connect(out);
+        t0 += 0.07 + i * 0.006;
+      }
+      return 1.3;
+    }
+    case 'splat': {
+      // The doors fly open, a beat, then a cousin and two quarts of gravy reach the flagstones; and a last drip.
+      noiseSrc(s, t, 0.05).connect(filter(ctx, 'bandpass', 1000, 1)).connect(env(ctx, t, 0.001, 0.5, 0.05)).connect(out);
+      const t0 = t + 0.32;
+      tone(s, 'sine', 120, 45, t0, 0.3).connect(env(ctx, t0, 0.003, 0.6, 0.26)).connect(out);
+      const wet = filter(ctx, 'lowpass', 2600, 4);
+      wet.frequency.setValueAtTime(2600, t0);
+      wet.frequency.exponentialRampToValueAtTime(260, t0 + 0.38);
+      noiseSrc(s, t0, 0.5).connect(wet).connect(env(ctx, t0, 0.004, 0.68, 0.4)).connect(out);
+      for (let i = 0; i < 6; i++) {
+        const t1 = t0 + 0.16 + i * 0.085 + rand() * 0.04 + (i === 5 ? 0.45 : 0), f = 260 + rand() * 260;
+        tone(s, 'sine', f, f * 2.1, t1, 0.06).connect(env(ctx, t1, 0.004, 0.32, 0.055)).connect(out);
+      }
+      return 1.7;
     }
     case 'yowl': {
       // A cat's indignant wail: a sawtooth through a vowel-ish band, rising then sliding down, with a wobble.

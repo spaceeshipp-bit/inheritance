@@ -444,7 +444,39 @@ const CUTS: Record<Woodcut, (k: Pen) => void> = {
     solid(k, path('M70,50 C50,34 48,14 60,10 C68,8 72,16 72,20 C74,14 82,8 90,14 C98,22 88,40 70,50 Z'), [48, 8, 48, 42], 0.5);
     solid(k, circle(80, 60, 2.6), undefined, 0, 1.6);
   },
-  dumbwaiter: () => { /* (stub: the picture is on its way) */ },
+  dumbwaiter: (k) => {
+    ground(k, 178);
+    // The cabinet in the wall: counter, cornice, its panels.
+    solid(k, path('M150,26 L262,26 L262,178 L150,178 Z'), [150, 26, 112, 152], 0.86);
+    solid(k, path('M142,14 L270,14 L264,28 L148,28 Z'), [142, 14, 128, 14], 0.7);
+    solid(k, path('M144,122 L268,122 L268,131 L144,131 Z'), [144, 122, 124, 9], 0.6);
+    for (const x of [158, 209]) solid(k, path(`M${x},140 L${x + 44},140 L${x + 44},170 L${x},170 Z`), [x, 140, 44, 30], 0.5, 1.4);
+    // The plate over it.
+    solid(k, path('M168,33 L244,33 L244,49 L168,49 Z'), undefined, 0, 1.4);
+    k.c.fillStyle = k.ink; k.c.font = 'bold 10px Georgia, "Times New Roman", serif'; k.c.textAlign = 'center'; k.c.textBaseline = 'middle';
+    k.c.fillText('ONE HAM', 206, 41.5);
+    // The hatch, the top door on its way down, and most of a cousin.
+    ink(k, path('M162,55 L250,55 L250,122 L162,122 Z'));
+    solid(k, path('M165,55 L247,55 L247,71 L165,71 Z'), [165, 55, 82, 16], 0.3, 1.4);
+    stroke(k, path('M196,66 L216,66'), 2.6);
+    cousin(k, 180, 98, 1.3, { rot: 84, arms: [150, 170], legs: [30, -26] });
+    // Gravy, already.
+    ink(k, path('M172,122 L236,122 C236,127 232,126 231,132 C230,139 226,139 225,132 C224,126 214,126 213,136 C212,150 206,150 205,136 C204,127 192,126 190,131 C189,136 185,136 184,131 C183,126 172,127 172,122 Z'));
+    // The relative responsible.
+    cousin(k, 66, 118, 1.3, { rot: 14, arms: [96, 76], legs: [-2, -44] });
+    stroke(k, path('M96,146 L110,142 M98,158 L112,158'), 2.2);
+    // The bell on its spring, and the rope over its pulley.
+    stroke(k, path('M150,38 C136,28 126,38 132,44 C137,48 143,41 137,38 C130,35 120,36 116,44'), 2);
+    k.c.save(); k.c.translate(115, 45); k.c.rotate(0.35);
+    solid(k, path('M-3,0 L3,0 C5,8 7,12 11,17 L-11,17 C-7,12 -5,8 -3,0 Z'), [-11, 0, 22, 17], 0.55, 1.6);
+    ink(k, circle(0, 19, 2.6));
+    k.c.restore();
+    burst(k, 112, 55, 17, 25, 9, 1.6, 1.3, 4.4);
+    stroke(k, path('M272,42 L272,166 M292,42 L292,166'), 2.6);
+    stroke(k, path('M272,46 L272,164 M292,46 L292,164'), 1, k.paper);
+    solid(k, circle(282, 42, 12), [270, 30, 24, 24], 0.5); solid(k, circle(282, 42, 3), undefined, 0, 1.6);
+    stroke(k, path('M282,30 L282,14'), 2.4);
+  },
   sleeper: (k) => {
     ground(k, 176);
     solid(k, path('M40,176 L40,96 C40,66 66,64 74,88 L78,130 L222,130 L226,88 C234,64 260,66 260,96 L260,176 Z'), [40, 66, 220, 110], 0.3);

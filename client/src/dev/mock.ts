@@ -10,6 +10,7 @@
 // (a cousin stands in the kitchen behind the wall you face), &holding=1 (start
 // holding another cousin's item), &smash=1 (an heirloom breaks in front of you
 // at 2.5 s), &tie=1 (the reading and results end in a tie for the top share).
+// &hatch=1 (you and a cousin at the manor's dumbwaiter: shove them in) or &hatch=me (you go down it).
 // &house=manor|carehome|parlour|cruise and &story=N (the results: which paper, and its wording).
 // Bots are named like the real server's ("Bertie (bot)").
 import {
@@ -123,6 +124,7 @@ class MockServer {
       me: this.me, role: this.o.role, grandmaId: this.grandmaId, cousins: this.cousins, names: this.names, storm,
       specsOff: p.get('specsoff') === '1', lineup: p.get('lineup') === '1', flash: p.get('flash') === '1',
       near: Number(p.get('near') ?? 0) || 0, wallBot: p.get('wallbot') === '1', holding: p.get('holding') === '1', smash: p.get('smash') === '1',
+      ...(p.get('hatch') ? { hatch: p.get('hatch') === 'me' ? 'me' as const : 'you' as const } : {}),
       emit: (ev: GameEvent, onlyGrandma?: boolean) => { if (!onlyGrandma || this.o.role === 'grandma') this.send({ t: 'ev', ...ev }); },
     });
     const jump = this.o.phase;

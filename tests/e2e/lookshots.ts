@@ -1,7 +1,9 @@
 // Look-dev photographs: the dev-only /lookdev.html page (the game's real scene,
 // posed) in each candidate art direction. For the owner's graphics review.
 //
-//   npx tsx tests/e2e/lookshots.ts [--map manor] [--shots family,hall] [--looks current,storybook,cel,gorey] [--size 1600x900]
+//   npx tsx tests/e2e/lookshots.ts [--map manor] [--shots family,hall] [--looks current,storybook,cel,gorey] [--size 1600x900] [--dpr 2] [--cam x,y,z,lookx,looky,lookz,fov]
+//
+// The manor's dumbwaiter: --shots hatch,hatch-shut,hatch-dining,gravy,scullery.
 //
 // Shots land in tests/e2e/screenshots/looks/<map>-<shot>-<look>.png.
 import fs from 'node:fs';
@@ -19,6 +21,7 @@ async function main(): Promise<void> {
   const map = opt('--map', 'manor');
   const shots = opt('--shots', 'family').split(',');
   const looks = opt('--looks', 'current,storybook,cel,gorey').split(',');
+  const dpr = Number(opt('--dpr', '1')), cam = opt('--cam', '');
   const [w, h] = opt('--size', '1600x900').split('x').map(Number);
   // --baked: apply the map's baked lightmap (client/public/lightmaps/), as the game does.
   const baked = args.includes('--baked');
@@ -31,10 +34,10 @@ async function main(): Promise<void> {
   try {
     for (const shot of shots) {
       for (const look of looks) {
-        const page = await browser.newPage({ viewport: { width: w, height: h } });
+        const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
         page.on('pageerror', (e) => console.log(`  page error (${look}): ${e.message}`));
         page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log(`  console (${look}): ${m.text().slice(0, 300)}`); });
-        await page.goto(`http://127.0.0.1:${port}/lookdev.html?map=${map}&shot=${shot}&look=${look}${baked ? '&baked=1' : ''}`);
+        await page.goto(`http://127.0.0.1:${port}/lookdev.html?map=${map}&shot=${shot}&look=${look}${baked ? '&baked=1' : ''}${dpr === 2 ? '&dpr=2' : ''}${cam ? `&cam=${cam}` : ''}`);
         await page.waitForFunction(() => (window as unknown as { __lookdev?: { ready: boolean } }).__lookdev?.ready === true, undefined, { timeout: 120000 });
         await sleep(1500);
         const file = path.join(OUT, `${map}-${shot}-${look}${baked ? '-baked' : ''}.png`);

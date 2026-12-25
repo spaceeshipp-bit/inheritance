@@ -3,6 +3,8 @@
 // can compare them before approving final graphics.
 //
 //   /lookdev.html?map=manor&look=current|storybook|cel|gorey&shot=family|hall|dinner
+//   ... &shot=hatch|hatch-dining|hatch-shut|gravy|scullery (the manor's dumbwaiter)
+//   ... &cam=x,y,z,lookx,looky,lookz[,fov] (any shot, from somewhere else)
 //
 // window.__lookdev.ready turns true once a frame is drawn (for screenshots).
 import * as THREE from 'three';
@@ -25,6 +27,7 @@ import { CharacterModel } from '../render/characters.js';
 import { HEIRLOOM_VARIANTS } from '../../../shared/map.js';
 import { makeCat, makeHeirloom, makeShards, makeTeacup } from '../render/items.js';
 import { AshPrints } from '../render/prints.js';
+import { GravyFx } from '../render/gravy.js';
 import type { AshPrint } from '../../../shared/protocol.js';
 
 type Look = 'current' | 'storybook' | 'cel' | 'gorey';
@@ -35,7 +38,7 @@ const shot = q.get('shot') ?? 'family';
 const def = mapById(mapId);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
+renderer.setPixelRatio(q.get('dpr') === '2' ? 2 : 1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -85,8 +88,24 @@ const GENERIC_POSES: Pose[] = [
     face: EMOS[i] === 'moon' ? { x: 2 * p.x - g0.x, y: 0, z: 2 * p.z - g0.z } : g0, emote: EMOS[i], t: EMOS[i] === 'grave-stomp' ? 0.35 : 1.0,
   })),
 ];
+// The dumbwaiter: somebody about to be put in it; what came out, walking it round the house; and being tipped out.
+const HATCH_X = 6.4;
+const HATCH_POSES: Pose[] = [
+  { id: 'barnaby', role: 'cousin', at: { x: HATCH_X + 0.75, y: 0, z: -10.7 }, face: { x: HATCH_X - 0.6, y: 0, z: -8.6 }, emote: 'money-count', t: 1.0 },
+  { id: 'agatha', role: 'cousin', at: { x: HATCH_X + 1.15, y: 0, z: -9.6 }, face: { x: HATCH_X + 0.6, y: 0, z: -11 } },
+];
+const GRAVY = shot === 'gravy' || shot === 'scullery';
+const GRAVY_POSES: Pose[] = shot === 'scullery'
+  ? [{ id: 'dudley', role: 'cousin', at: { x: 18.75, y: 0, z: 1.55 }, face: { x: 17.2, y: 0, z: -0.8 } }]
+  : [
+    { id: 'agatha', role: 'cousin', at: { x: 1.9, y: 0, z: 2.6 }, face: { x: 4.4, y: 0, z: 4.6 } },
+    { id: 'barnaby', role: 'cousin', at: { x: 3.0, y: 0, z: 2.9 }, face: { x: 1, y: 0, z: 0 } },
+    { id: 'clem', role: 'cousin', at: { x: 0.6, y: 0, z: 3.4 }, face: { x: 1.9, y: 0, z: 2.6 }, emote: 'raspberry', t: 0.8 },
+  ];
+/** How long since each of them came down (s): fresh, and nearly dry. */
+const GRAVY_AGE: Record<string, number> = { agatha: 1, barnaby: 20, dudley: 0.5 };
 // 'bake': the map alone (for baking its lightmap); no family, no props.
-const POSES: Pose[] = shot === 'dinner' || shot === 'bake' ? [] : shot === 'dead' && mapId === 'manor' ? DEAD_POSES : mapId === 'manor' ? MANOR_POSES : GENERIC_POSES;
+const POSES: Pose[] = shot === 'hatch' ? HATCH_POSES : GRAVY ? GRAVY_POSES : shot.startsWith('hatch') ? [] : shot === 'dinner' || shot === 'bake' ? [] : shot === 'dead' && mapId === 'manor' ? DEAD_POSES : mapId === 'manor' ? MANOR_POSES : GENERIC_POSES;
 const models: CharacterModel[] = [];
 // 'ash': Grandpa's urn broken on the floor, and a trail of grey footprints leading to one of the family.
 const ASHY = mapId === 'manor' ? 'dudley' : 'c3';
@@ -100,11 +119,14 @@ POSES.forEach((p, i) => {
     running: false, sneaking: false, whispering: false, charge: 0, plant: 0, leader: i === 1,
     ...(p.emote ? { emote: p.emote, emoteT: t } : {}),
     ...(shot === 'ash' && p.id === ASHY ? { ashy: true } : {}),
+    ...(GRAVY && p.id in GRAVY_AGE ? { gravy: true } : {}),
     // 'dead': Nana playing dead, the family round her "body".
     ...(shot === 'dead' && p.role === 'grandma' ? { dead: true } : {}),
   });
   // Let the springs settle into the pose over a second.
   const T = p.t ?? 1;
+  // (The clock starts at the first sight of it, then runs.)
+  if (GRAVY && p.id in GRAVY_AGE) for (const dt of [0.01, GRAVY_AGE[p.id]]) m.update(snap(0), dt, { degrade: 'none', itemOnBody: true, mouth: 0, holding: false });
   for (let k = 0; k < 90; k++) m.update(snap(Math.max(0, T - (90 - k) / 60)), 1 / 60, { degrade: 'none', itemOnBody: true, mouth: 0, holding: false });
   models.push(m);
 });
@@ -141,9 +163,48 @@ if (shot === 'ash') {
   new AshPrints(scene).update(prints, 1);
 }
 
+if (shot === 'gravy') {
+  // Two sets of prints crossing the hall, and a few drips.
+  const prints: AshPrint[] = [];
+  const walk = (from: Vec3, to: Vec3): void => {
+    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz);
+    for (let k = 1; k * 0.6 < L - 0.2; k++) prints.push({ x: from.x + (dx / L) * k * 0.6, y: 0, z: from.z + (dz / L) * k * 0.6, yaw: Math.atan2(-dx, -dz), side: (k % 2) as 0 | 1, t: k, gravy: true });
+  };
+  walk({ x: 7.6, y: 0, z: 0 }, { x: 4.0, y: 0, z: 0.4 });
+  walk({ x: 4.0, y: 0, z: 0.4 }, POSES[0].at);
+  new AshPrints(scene).update(prints, 1);
+  const fx = new GravyFx(scene);
+  for (const [x, z] of [[5.6, 0.35], [4.3, 0.1], [3.1, 1.5], [2.5, 1.75], [2.1, 2.9]]) fx.spot(x, 0, z, 0.05);
+  fx.update(1);
+}
+if (view.dumbwaiter && (shot === 'scullery' || shot === 'hatch-shut')) {
+  // Settled first, then half a second into it.
+  const fx = new GravyFx(scene);
+  const inside = new Set(shot === 'hatch-shut' ? ['Dumbwaiter hatch hall'] : []);
+  view.dumbwaiter.update(new Set(), 1, 0.1, false, fx);
+  if (shot === 'scullery') view.dumbwaiter.deliver(1, fx); else view.dumbwaiter.ring(1.45);
+  for (let k = 1; k <= 24; k++) { view.dumbwaiter.update(inside, 1 + k / 48, 1 / 48, false, fx); fx.update(1 / 48); }
+}
+
 // ── Shots ──
 const g = off(1.2, -1.0);
-if (shot === 'hall') {
+if (shot === 'hatch' || shot === 'hatch-shut') {
+  camera.position.set(HATCH_X - 1.7, 1.75, -8.1);
+  camera.lookAt(HATCH_X + 0.1, 1.25, -11.6);
+  camera.fov = 52;
+} else if (shot === 'hatch-dining') {
+  camera.position.set(HATCH_X - 1.6, 1.75, -16.0);
+  camera.lookAt(HATCH_X + 0.1, 1.25, -12.4);
+  camera.fov = 52;
+} else if (shot === 'gravy') {
+  camera.position.set(4.6, 2.2, 6.0);
+  camera.lookAt(2.4, 0.7, 2.2);
+  camera.fov = 50;
+} else if (shot === 'scullery') {
+  camera.position.set(17.2, 1.75, -0.6);
+  camera.lookAt(18.4, 0.95, 2.4);
+  camera.fov = 55;
+} else if (shot === 'hall') {
   camera.position.set(view.idle.center.x + 5, 3.2, view.idle.center.z + 3);
   camera.lookAt(view.idle.look.x, 1.2, view.idle.look.z);
 } else if (shot === 'dinner') {
@@ -197,6 +258,12 @@ if (shot === 'hall') {
   camera.position.set(p.x, p.y, p.z);
   camera.lookAt(mid.x, 0.95, mid.z);
   camera.fov = 58;
+}
+const cam = (q.get('cam') ?? '').split(',').map(Number);
+if (cam.length >= 6 && cam.every(Number.isFinite)) {
+  camera.position.set(cam[0], cam[1], cam[2]);
+  camera.lookAt(cam[3], cam[4], cam[5]);
+  if (cam[6]) camera.fov = cam[6];
 }
 camera.updateProjectionMatrix();
 

@@ -13,6 +13,7 @@ import { CharacterModel, type Degrade } from './characters.js';
 import { applyBakedLight } from './baked.js';
 import { buildMap, type MapView } from './map.js';
 import { mapById, type MapId } from '../../../shared/map.js';
+import { GravyFx, setGravyLight } from './gravy.js';
 import { AshPrints } from './prints.js';
 import { PropViews } from './props.js';
 import { GrandmaVision, visionParams } from './vision.js';
@@ -98,6 +99,9 @@ export class GameRenderer {
   private map: MapView;
   private props: PropViews;
   private ash: AshPrints;
+  /** Gravy in the air and on the floor, and when each cousin wearing some next drips. */
+  private gravy: GravyFx;
+  private nextDrip = new Map<string, number>();
   private vision: GrandmaVision;
   private models = new Map<string, CharacterModel>();
   private look: MatchLook | null = null;
@@ -140,6 +144,7 @@ export class GameRenderer {
     this.scene.add(this.rig.camera);
     this.props = new PropViews(this.scene);
     this.ash = new AshPrints(this.scene);
+    this.gravy = new GravyFx(this.scene);
     this.vision = new GrandmaVision(this.renderer);
 
     // Lights marked minor are switched off on the low preset (every point light
@@ -226,12 +231,36 @@ export class GameRenderer {
     const b = mapById(this.map.id).boxes.find((x) => this.lids.has(x.label ?? '') && pos.x > x.min.x - 1 && pos.x < x.max.x + 1 && pos.z > x.min.z - 1 && pos.z < x.max.z + 1);
     if (b?.label) this.knockAt.set(b.label, time);
   }
+
+  /** The hatch somebody went in by (the floor in front of it): where they are, for eyes and ears, until they come out. */
+  hatchAt(label: string): Vec3 | null { return this.map.dumbwaiter?.waitingAt(label) ?? null; }
+  /** The dumbwaiter's bell, rung from inside. */
+  ringBell(time: number): void { this.map.dumbwaiter?.ring(time); }
+  /** Ding: the dumbwaiter tips somebody out in the scullery. */
+  delivered(time: number): void { this.map.dumbwaiter?.deliver(time, this.gravy); }
+
+  /** The dumbwaiter's doors, rope and bells, from whoever is going down in it; and everybody's gravy. */
+  private dumbwaiter(chars: Iterable<CharSnap>, time: number, dt: number): void {
+    const riding = new Set<string>();
+    for (const c of chars) {
+      if (c.riding) riding.add(c.riding);
+      const m = c.gravy ? this.models.get(c.id) : undefined;
+      if (!m?.root.visible || time < (this.nextDrip.get(c.id) ?? 0)) continue;
+      const wet = m.drip(this.tmpA);
+      if (wet > 0) this.gravy.drip(this.tmpA, c.pos.y, 0.012 + 0.008 * wet);
+      this.nextDrip.set(c.id, time + (0.16 + 0.5 * (1 - wet)) * (this.gravy.low || this.calm ? 2.5 : 1));
+    }
+    this.map.dumbwaiter?.update(riding, time, dt, this.calm, this.gravy);
+    this.gravy.update(dt);
+  }
+
   /** Where the cinematic camera drifts (round `center`, looking at `look`). */
   get idleSpot(): { center: Vec3; look: Vec3 } { return this.map.idle; }
 
   /** Low preset: minor point lights off, ambient fill up. */
   private applyLightPreset(): void {
     const low = this.quality === 'low';
+    this.gravy.low = low;
     for (const l of this.lights) {
       if (l.minor) l.light.visible = !low;
       if (l.light instanceof THREE.HemisphereLight || l.light instanceof THREE.AmbientLight) {
@@ -304,6 +333,8 @@ export class GameRenderer {
     for (const m of this.models.values()) m.dispose();
     this.models.clear();
     this.props.clear();
+    this.gravy.clear();
+    this.nextDrip.clear();
     // Grandma's target ring belongs to the match: never left on the lobby's floor.
     if (this.targetRing) this.targetRing.visible = false;
   }
@@ -355,6 +386,7 @@ export class GameRenderer {
     const level = stormy ? 0.12 + 0.88 * fl : 1;
     for (const l of this.lights) l.light.intensity = l.base * level;
     this.map.lightLevel?.(level);
+    setGravyLight(level);
     this.lightning.intensity = 4.5 * fl;
     // In the dark the tall windows still read as pale silhouettes.
     this.map.windows.emissiveIntensity = stormy ? 0.3 + 2.7 * fl : 0.9;
@@ -369,8 +401,8 @@ export class GameRenderer {
       const m = this.ensureModel(c);
       const mine = c.id === selfId;
       // Hide yourself in first person, or when a wall pulls the orbit camera right up to your head.
-      // Shut in a coffin: under the lid (drawn below), not on top of it.
-      m.root.visible = !c.buried && !(mine && !this.photoCam && (isGrandma || (!f.cinematic && this.rig.boom < 1.1)));
+      // Shut in a coffin: under the lid (drawn below), not on top of it. In the dumbwaiter: nowhere to be seen.
+      m.root.visible = !c.buried && !c.riding && !(mine && !this.photoCam && (isGrandma || (!f.cinematic && this.rig.boom < 1.1)));
       const ip = itemProps.get(c.id);
       const itemOnBody = !ip || (ip.heldBy === c.id && c.holding !== ip.id);
       const degrade: Degrade = isGrandma && sense && !mine ? degradeFor(visionBand(sense, c.pos)) : 'none';
@@ -394,6 +426,7 @@ export class GameRenderer {
 
     this.ash.update(f.prints?.list ?? [], f.prints?.version ?? 0);
     this.coffinLids(view.chars.values(), f.time);
+    this.dumbwaiter(view.chars.values(), f.time, dt);
 
     // Camera + render.
     const self = view.self;
@@ -421,7 +454,8 @@ export class GameRenderer {
       if (this.calm) vp.flash = Math.min(vp.flash, fl);
       this.vision.render(this.scene, this.rig.camera, vp, dt);
     } else {
-      const pos = self?.pos ?? this.map.idle.center;
+      // Going down in the dumbwaiter: the camera stays at the hatch, watching its doors (behind the HUD's dark).
+      const pos = (self?.riding && this.hatchAt(self.riding)) || (self?.pos ?? this.map.idle.center);
       this.rig.updateCousin(pos, f.yaw, f.pitch, dt, this.map.blockers);
       this.candle.position.copy(this.rig.camera.position);
       this.scene.fog = stormy && !lit ? this.cousinDarkFog : null;
@@ -449,6 +483,7 @@ export class GameRenderer {
     const level = stormy ? 0.12 + 0.88 * fl : 1;
     for (const l of this.lights) l.light.intensity = l.base * level;
     this.map.lightLevel?.(level);
+    setGravyLight(level);
     this.lightning.intensity = 4.5 * fl;
     this.map.windows.emissiveIntensity = stormy ? 0.3 + 2.7 * fl : 0.9;
     this.map.tick?.(time, dt, { dark: stormy && !lit, flash: !!n?.flash });
@@ -466,6 +501,7 @@ export class GameRenderer {
       const ip = itemProps.get(c.id);
       m.update(c, dt, { degrade: 'none', itemOnBody: !ip || (ip.heldBy === c.id && c.holding !== ip.id), mouth: 0, holding: !!c.holding });
     }
+    this.dumbwaiter(v.chars, time, dt);
     this.props.update({
       props: v.props, chars, models: this.models,
       itemKeyOf: (owner) => this.look?.cousins.find((c) => c.id === owner)?.item ?? null,
@@ -479,7 +515,7 @@ export class GameRenderer {
         const m = this.models.get(c.id);
         if (!m) continue;
         const s = v.seen.get(c.id) ?? 'none';
-        m.root.visible = s === 'sharp' || s === 'soft' || s === 'shape';
+        m.root.visible = !c.buried && !c.riding && (s === 'sharp' || s === 'soft' || s === 'shape');
         m.setDegrade(s === 'shape' ? 'shapes' : 'none');
       }
       const cam = this.replayNanaCam;
@@ -497,7 +533,7 @@ export class GameRenderer {
     }
 
     // Bottom: what really happened.
-    for (const m of this.models.values()) { m.root.visible = true; m.setDegrade('none'); }
+    for (const [id, m] of this.models) { const c = chars.get(id); m.root.visible = !c?.buried && !c?.riding; m.setDegrade('none'); }
     const cam = this.replayTruthCam;
     cam.aspect = W / Math.max(1, H - half);
     cam.updateProjectionMatrix();
@@ -530,6 +566,8 @@ export class GameRenderer {
     if (!keepLights) {
       for (const l of this.lights) l.light.intensity = l.base;
       this.map.lightLevel?.(1);
+      setGravyLight(1);
+      this.dumbwaiter([], t, 1 / 60);
       this.lightning.intensity = 0;
       this.flashK = 0;
       this.candle.intensity = 0;

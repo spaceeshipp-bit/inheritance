@@ -6,13 +6,13 @@ import { say } from './hud/keycaps.js';
 import { COUSIN, TICK_HZ } from '../../shared/constants.js';
 import type { ClientMsg, GameEvent } from '../../shared/protocol.js';
 import { dist } from '../../shared/senses.js';
-import type { Vec3 } from '../../shared/types.js';
+import type { CharSnap, Vec3 } from '../../shared/types.js';
 import type { Sfx } from './audio/sfx.js';
 import type { SfxKind } from './audio/synth.js';
 import { EmoteWatch } from './hud/emotewatch.js';
 import { curtainCall, reactions, withReactions, type Reaction } from './hud/reactions.js';
 import { EMOTES } from '../../shared/emotes.js';
-import { groundHeight } from '../../shared/map.js';
+import { groundHeight, mapById } from '../../shared/map.js';
 import { CHAR_SHAPE, blockersAt, circleRectPush } from '../../shared/movement.js';
 import type { Hud } from './hud/hud.js';
 import type { HudFrame } from './hud/types.js';
@@ -50,6 +50,8 @@ export class Game {
   private needYawFrom = 0;
   private shoveCd = 0;
   private prevShove = false;
+  /** Going down in the dumbwaiter. */
+  private riding = false;
   private steps = new Map<string, StepTrack>();
   private found = new Map<string, boolean>();
   private parchmentOpen = false;
@@ -317,6 +319,19 @@ export class Game {
       // The tannoy is heard all over the building: played as if close by.
       case 'dingdong': sfx.play('dingdong'); break;
       case 'knock': sfx.play('knock', ev.pos); this.d.renderer.knock(ev.pos, localSec()); break;
+      // The dumbwaiter. Its passenger hears it from inside: not from anywhere.
+      case 'dumbwaiter': {
+        const at = ev.id === s.selfId ? undefined : ev.pos;
+        sfx.play('hatch', at); sfx.play('hoist', at, 0.8);
+        break;
+      }
+      case 'ring': sfx.play('jingle', this.riding ? undefined : ev.pos); renderer.ringBell(localSec()); break;
+      case 'delivered': {
+        const at = ev.id === s.selfId ? undefined : ev.pos;
+        sfx.play('ding', at); sfx.play('splat', at);
+        renderer.delivered(localSec());
+        break;
+      }
       case 'risen': sfx.play('gasp', ev.pos, 1.2); break;
       case 'moment': sfx.play('pop', undefined, 0.6); break;
       case 'will':
@@ -348,6 +363,10 @@ export class Game {
     const view = s.view(now, dt, input.yaw, input.pitch);
     if (this.needYaw && view.self && (s.latest()?.time ?? 0) >= this.needYawFrom) { input.yaw = view.self.yaw; input.pitch = 0; this.needYaw = false; }
     this.lastView = view;
+    // Tipped out of the dumbwaiter: turn to face it, so what they see first is themselves, and what came with them.
+    const riding = !!view.self?.riding;
+    if (this.riding && !riding && !this.isGrandma) { input.yaw = (mapById(s.match?.options.map).dumbwaiter?.yaw ?? 0) + Math.PI; input.pitch = -0.12; }
+    this.riding = riding;
 
     // Cane swing animation for remote viewers (cooldown jumps up when she swings).
     const g = view.grandma;
@@ -401,15 +420,19 @@ export class Game {
 
     // Audio listener + voice positions.
     const live = s.phase === 'visit' || s.phase === 'intermission' || s.phase === 'roles';
-    const lp: Vec3 = me ? me.pos : { x: 0, y: 0, z: 0 };
+    // (Somebody in the dumbwaiter is heard, and hears, at the hatch: where the server keeps them meanwhile is nobody's business.)
+    const placeOf = (c: CharSnap): Vec3 => (c.riding && renderer.hatchAt(c.riding)) || c.pos;
+    const lp: Vec3 = me ? placeOf(me) : { x: 0, y: 0, z: 0 };
+    sfx.inShaft = riding;
     const role = live && s.role ? s.role : 'lobby';
     const aid = !!me?.aidActive;
     sfx.setListener(this.isGrandma ? lp : { x: camPos.x, y: camPos.y - 1.6, z: camPos.z }, input.yaw, role, aid, s.thunder);
     voice.update({
       selfRole: role, listenerPos: { x: lp.x, y: lp.y + 1.6, z: lp.z }, listenerYaw: input.yaw, aidActive: aid, thunder: s.thunder,
-      speakers: [...view.chars.values()].filter((c) => c.id !== s.selfId).map((c) => ({
-        id: c.id, pos: { x: c.pos.x, y: c.pos.y + 1.6, z: c.pos.z }, whispering: c.whispering, role: c.role, aidActive: !!c.aidActive,
-      })),
+      speakers: [...view.chars.values()].filter((c) => c.id !== s.selfId).map((c) => {
+        const p = placeOf(c);
+        return { id: c.id, pos: { x: p.x, y: p.y + 1.6, z: p.z }, whispering: c.whispering, role: c.role, aidActive: !!c.aidActive };
+      }),
     });
     if (s.phase === 'visit') this.footsteps(view, dt);
 
