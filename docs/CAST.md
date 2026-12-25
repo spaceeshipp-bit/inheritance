@@ -29,7 +29,8 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
    client/src/render/cast/nana-moves.bin stand=animation-0.glb …`. Nana's: stand 092, twist 066, charleston 009,
    chicken 117, walk 088, back 259. Gestures are hands laid over these (`own` in `body.ts`), swinging to their places.
 7. **Fit:** an entry in `DEFS` (`body.ts`) and its poses, then look: `npx tsx tests/e2e/castshots.ts out.jpg
-   "emote=blow-kiss&t=0.6" …`, `tests/e2e/castfilm.ts` for a film, `tests/e2e/clayshots.ts --look cast` in the house.
+   "emote=blow-kiss&t=0.6" …`, `tests/e2e/castfilm.ts` for a film, `tests/e2e/gamefilm.ts` for a film of a whole
+   real match (one frame at a time, so it is smooth even without a graphics card), `tests/e2e/clayshots.ts --look cast` in the house.
 
 ## The front hall
 
