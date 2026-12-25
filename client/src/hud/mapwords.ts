@@ -17,7 +17,10 @@ export interface MapWords {
 const READING = 'Mr Pettigrew, the family solicitor, clears his throat and unfolds the parchment...';
 
 const WORDS: Partial<Record<MapId, MapWords>> = {
-  manor: { arriving: 'Arriving at Harrowgate', address: 'of Harrowgate Manor', reading: READING },
+  manor: {
+    arriving: 'Arriving at Harrowgate', address: 'of Harrowgate Manor', reading: READING,
+    tip: 'The dumbwaiter (hatches in the dining room and under the gallery): shove a cousin in and they go down to the scullery, by way of the gravy.',
+  },
   carehome: {
     arriving: 'Visiting hours at Sunny Pines', address: 'of Room 12, Sunny Pines Care Home',
     reading: 'Mr Pettigrew, the family solicitor, waits for the bingo to finish, clears his throat and unfolds the parchment...',

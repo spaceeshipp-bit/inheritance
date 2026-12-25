@@ -2,6 +2,7 @@
 // PannerNode (HRTF) -> master. Grandma hears SFX through the same distance
 // filter as voices (shared/senses.ts grandmaVoiceFilter); loud sounds (a
 // crash) count as closer so she still hears them, muffled, from afar.
+import { DUMBWAITER } from '../../../shared/constants.js';
 import { grandmaVoiceFilter } from '../../../shared/senses.js';
 import type { Vec3 } from '../../../shared/types.js';
 import type { SettingsData } from '../settings.js';
@@ -11,12 +12,14 @@ import { synth, type SfxKind } from './synth.js';
 /** How much closer than it is a sound counts for Grandma's ears (a crash carries). */
 export const LOUDNESS: Partial<Record<SfxKind, number>> = {
   crash: 3, yowl: 2, knock: 1.6, slam: 2.5, dingdong: 50, chime: 3, kettle: 2.5, rip: 2, poof: 2, crack: 3, thunder: 10, whistle: 1.5, summon: 2, oof: 1.2,
+  hatch: 2, hoist: 1.2, jingle: 1.6, splat: 1.8,
   // Gestures carry a little; a dance tune carries further.
   raspberry: 1.3, bleep: 1.3, oi: 1.5, jig: 1.6, waltz: 1.4, shimmy: 1.6, stomp: 2, dirge: 1.8, creak: 1.2, ragtime: 1.8, twist: 1.6, fanfare: 2,
 };
 /** Beyond this many metres cousins don't hear it at all. */
 export const RANGE: Partial<Record<SfxKind, number>> = {
-  step: 10, yowl: 20, knock: 12, slam: 18, quill: 12, whistle: 14, oof: 16, cane: 14, clink: 8,
+  step: 10, yowl: 20, knock: 12, slam: 18, quill: 12, whistle: 14, oof: 16, cane: 14, clink: 8, ding: 18,
+  hatch: 16, hoist: 10, jingle: DUMBWAITER.ringRange, splat: 18,
   aww: 12, sob: 12, raspberry: 14, nyah: 14, bleep: 16, tape: 10, kaching: 14, kiss: 10, shh: 8, tsk: 10, hmm: 10, gasp: 12, oi: 16, thud: 14,
   jig: 20, waltz: 18, shimmy: 20, stomp: 20, dirge: 22, creak: 14, ragtime: 22, twist: 20, fanfare: 24,
 };
@@ -36,6 +39,8 @@ export class Sfx {
   private aid = false;
   private thunder = false;
   volume = 0.7;
+  /** Going down in the dumbwaiter: of the house's sounds only a crash gets through the brickwork. */
+  inShaft = false;
 
   constructor() {
     Sfx.main ??= this;
@@ -110,6 +115,7 @@ export class Sfx {
   play(kind: SfxKind, pos?: Vec3, gain = 1): void {
     const ctx = this.ctx, master = this.master, noise = this.noise;
     if (!ctx || !master || !noise || ctx.state !== 'running') return;
+    if (pos && this.inShaft && kind !== 'crash') return;
     const t = ctx.currentTime + 0.01;
     const voice = ctx.createGain();
     voice.gain.value = gain;

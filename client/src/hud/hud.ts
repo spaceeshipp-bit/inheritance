@@ -27,6 +27,7 @@ import { CousinHud } from './cousin.js';
 import { Floats } from './floats.js';
 import { GrandmaHud } from './grandma.js';
 import { cleanText, nameOf } from './ident.js';
+import { ShaftView } from './shaft.js';
 import { rejectText } from './rejects.js';
 import { FullParchment } from './parchment.js';
 import { Intermission, RoleReveal, VoteScreen } from './phases.js';
@@ -71,6 +72,8 @@ export class Hud {
   private lids = el('div', 'eyelids');
   /** Shut in a coffin (Early Burial). */
   private coffin = el('div', 'coffin-dark');
+  /** Going down in the dumbwaiter, and the gravy afterwards. */
+  private shaft = new ShaftView();
   private overlay: Overlay | null = null;
   private overlayKey = '';
   private help = el('div', 'help-card');
@@ -99,7 +102,7 @@ export class Hud {
     this.hChip.append(saying('span', '', key('help')), el('span', '', 'Controls'));
     this.hChip.title = 'Show the controls';
     this.hChip.addEventListener('click', () => this.toggleHelp());
-    hudRoot.append(this.lids, this.coffin, this.roleRoot, this.top.root, this.toasts.root, this.chat.root, this.lockHint, this.hChip, this.captions.root);
+    hudRoot.append(this.lids, this.coffin, this.shaft.lens, this.shaft.root, this.roleRoot, this.top.root, this.toasts.root, this.chat.root, this.lockHint, this.hChip, this.captions.root);
     labels.append(this.bubbles.root, this.floats.root);
     // Wheels and the controls card sit above the phase cards (style.css), so the
     // intermission's wheels and "Press H any time" on the role card both show.
@@ -326,9 +329,22 @@ export class Hud {
       case 'risen': this.soundCaption('gasp', ev.pos, 'Gasp! Nana is up again'); break;
       case 'yowl': this.soundCaption('yowl', ev.pos, 'YOWL! (the cat)'); break;
       case 'buried':
-        this.soundCaption('slam', ev.pos, ev.id === this.s.selfId ? 'SLAM. (The lid. You are inside.)' : `SLAM! ${this.s.name(ev.id)} is in a coffin`);
+        this.soundCaption('slam', ev.pos, ev.id === this.s.selfId ? 'SLAM. (The lid. You are inside.)' : ev.id ? `SLAM! ${nm(ev.id)} is in a coffin` : 'SLAM! (a coffin lid)');
         break;
       case 'knock': this.soundCaption('knock', ev.pos, 'Knock knock (from inside a coffin)'); break;
+      case 'dumbwaiter':
+        if (ev.id === me) this.captions.sound('CLAP! (The doors. You have been sent down.)', 3);
+        else this.soundCaption('hatch', ev.pos, ev.id ? `CLAP! ${nm(ev.id)} has been sent down` : 'CLAP! (the dumbwaiter has somebody)');
+        this.soundCaption('hoist', ev.pos, 'Squeak... squeak... (the dumbwaiter)');
+        break;
+      case 'ring':
+        if (this.lastView?.self?.riding) this.captions.sound('Ding-a-ling! (You. Nobody is coming.)', 2);
+        else this.soundCaption('jingle', ev.pos, 'Ding-a-ling! (from inside the dumbwaiter)');
+        break;
+      case 'delivered':
+        if (ev.id === me) this.captions.sound('Ding! SPLAT. (You are served.)', 4);
+        else this.soundCaption('splat', ev.pos, ev.id ? `Ding! SPLAT. ${nm(ev.id)} is served, in gravy` : 'Ding! SPLAT. (something has been served)');
+        break;
       case 'dingdong': this.captions.sound('Ding-dong (the tannoy)', 3); break;
       case 'thunder':
         this.captions.sound(g ? 'THUNDER (you hear nothing)' : 'THUNDER (Nana hears nothing)', 3);
@@ -361,6 +377,7 @@ export class Hud {
     const view = this.lastView;
     const me = view?.self;
     if (!me) return;
+    if (me.riding) { this.captions.sound('Crash! (somewhere up there)', 4); return; }
     const d = dist(me.pos, pos);
     this.captions.sound(`Crash! ${whereFrom(me.pos, me.yaw, pos)}`, 4);
     if (this.s.role === 'grandma') return;
@@ -380,6 +397,8 @@ export class Hud {
   private soundCaption(kind: SfxKind, pos: Vec3, text: string): void {
     const me = this.lastView?.self;
     if (!me) { this.captions.sound(text); return; }
+    // Going down in the dumbwaiter: nothing gets through the brickwork.
+    if (me.riding) return;
     const d = dist(me.pos, pos);
     if (this.s.role === 'grandma') {
       if (hearingBand(d / (LOUDNESS[kind] ?? 1), !!me.aidActive) === 'silent') return;
@@ -515,7 +534,10 @@ export class Hud {
     const buried = visit && !!f.view.self?.buried;
     this.coffin.classList.toggle('on', buried);
     if (buried) say(this.coffin, `It is very dark in here. ${key('interact')} to knock.`);
-    show(this.roleRoot, visit);
+    // In the dumbwaiter there is nothing else to see or do.
+    const riding = visit && !!f.view.self?.riding;
+    this.shaft.frame(riding, f.t);
+    show(this.roleRoot, visit && !riding);
     show(this.top.root, live);
     show(this.hChip, live);
     const nowMs = performance.now();
