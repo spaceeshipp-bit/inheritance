@@ -209,9 +209,9 @@ describe('the front page', () => {
 
   it('the dumbwaiter: whoever did it is named, Nana is Nana, and what she made of the gravy is what she did', () => {
     const text = (e: LogEvent[]): string[] => pages(story(e), 60).map((p) => [p.lead, ...p.stories].map((s) => `${s.headline} ${s.paras.join(' ')}`).find((s) => /gravy|scullery|dumbwaiter/i.test(s)) ?? '');
-    for (const s of text([RIDE.pushed])) { expect(s).toMatch(/Agatha/); expect(s).toMatch(/Barnaby/); expect(s).not.toMatch(/watched|drip past|%/); }
+    for (const s of text([RIDE.pushed])) { expect(s).toMatch(/Agatha/); expect(s).toMatch(/Barnaby/); expect(s).not.toMatch(/watched|drip past|come in brown|lovely colour|%/); }
     for (const s of text([RIDE.met, TUT])) expect(s).toMatch(/5%/);
-    for (const s of text([RIDE.met])) expect(s).toMatch(/come back brown|drip past/);
+    for (const s of text([RIDE.met])) expect(s).toMatch(/come back brown|drip past|come in brown|lovely colour/);
     for (const s of text([RIDE.caned])) { expect(s).toMatch(/Nana Dot/); expect(s).not.toMatch(/saw none of it|facing the other way|noticed nothing/); }
     for (const s of text([RIDE.fell])) expect(s).not.toMatch(/Barnaby/);
     // Let out when the visit ended: nobody was tipped out anywhere, and there was no gravy to report.
@@ -219,9 +219,9 @@ describe('the front page', () => {
   });
 
   it('the dumbwaiter in the diary: gravy only if she laid eyes on it, and never told twice', () => {
-    for (const e of wordings(story([RIDE.met]), 'a')) { expect(e.belief).toMatch(/gravy|brown/); expect(e.truth).toMatch(/Barnaby/); }
+    for (const e of wordings(story([RIDE.met]), 'a')) { expect(e.belief).toMatch(/gravy|brown|Sunday lunch/); expect(e.truth).toMatch(/Barnaby/); }
     for (const e of wordings(story([RIDE.met, TUT]), 'a')) expect(e.belief).toMatch(/share|saw to it/);
-    for (const e of wordings(story([RIDE.pushed]), 'a')) { expect(e.belief).not.toMatch(/gravy|brown/); expect(e.truth).toMatch(/dumbwaiter|hatch/); }
+    for (const e of wordings(story([RIDE.pushed]), 'a')) { expect(e.belief).not.toMatch(/gravy|brown|Sunday lunch/); expect(e.truth).toMatch(/dumbwaiter|hatch/); }
     for (const e of wordings(story([RIDE.caned]), 'a')) expect(e.truth).toMatch(/cane/);
     for (const e of wordings(story([RIDE.cut]), 'a')) expect(e.belief + e.truth).not.toMatch(/gravy|dumbwaiter/);
     const i = story([RIDE.met, TUT]);
@@ -229,7 +229,7 @@ describe('the front page', () => {
     for (const e of [RIDE.met, TUT]) log.add(e);
     const told = log.reasons();
     expect(told.map((x) => toldKind(x))).toEqual(['gravy']);
-    for (const e of wordings({ ...i, told }, 'a')) expect(e.belief).not.toMatch(/gravy|brown/);
+    for (const e of wordings({ ...i, told }, 'a')) expect(e.belief).not.toMatch(/gravy|brown|Sunday lunch/);
   });
 
   it('reports what happened: who did it, to whom, and what Nana did about it', () => {

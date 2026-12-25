@@ -192,11 +192,14 @@ export const COPY: Record<StoryKind, Copy> = {
   },
   served: {
     headlines: ['{v} sent down with the gravy', 'Cousin served', '{v} goes below stairs without using any', '{a} orders {v}, to take away', 'Dumbwaiter used on the wrong sort of joint'],
-    decks: ['Lift intended for “lamb, or similar”', '“They looked finished with,” says {a}', '{a} says {v} “went down very well”'],
+    decks: ['Lift intended for “lamb, or similar”', '“They looked finished with,” says {a}', '{a} says {v} “went down very well”', 'Portion described as generous'],
     opens: [
       '{v} left by {hatch} on {day}, in the manner of a used plate, and turned up in the scullery five seconds later wearing most of the gravy. {a} had done the clearing away.',
       'The dumbwaiter at Harrowgate Manor was built to carry one leg of lamb. On {day} it carried two of {v}\'s, and the rest of {v}, after a push from {a}. The gravy was already aboard.',
-      'On {day} {a} put {v} through {hatch} and the doors shut behind them. What came out in the scullery was {v}, technically, but wanted potatoes.',
+      'On {day} {a} put {v} through {hatch} and the doors shut behind them. What came out in the scullery was {v}, technically, but it wanted potatoes.',
+      '{v} was standing near {hatch} on {day}, which is all it takes. {a} did for {v}, and then the gravy did.',
+      'Nothing had been sent down to the scullery since the last cook left. On {day} {a} sent {v}, by {hatch}. The gravy had been waiting for somebody.',
+      'A thump in the scullery on {day} turned out to be {v}, garnished. {a}, who had seen them off at {hatch} with both hands, sends their compliments to the kitchen.',
     ],
     captions: ['The dumbwaiter. One relative, or two geese.', 'The hatch, which only takes what it is given.'],
     brief: ['There was no gravy at supper. Complaints should be addressed to {v}, who was in it.', '{v} has been wiped down, and is not to be sent up again.'],

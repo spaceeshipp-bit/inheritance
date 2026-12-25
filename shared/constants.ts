@@ -469,9 +469,9 @@ export const BOTS = {
     tutNearShove: 0.15,
     /** Tut someone she sees carrying another cousin's signature item. */
     tutThief: 0.3,
-    /** Somebody she can identify comes past dripping gravy: that much more suspicious, and a Tut this often. One chance a dunking, and only on a hunch's budget. */
+    /** Somebody she can identify comes past dripping gravy: that much more suspicious, and a Tut this often. One chance a dunking, within her budget. */
     gravySuspicion: 0.8,
-    tutGravy: 0.4,
+    tutGravy: 0.5,
     /**
      * Whose signature item someone is carrying: each glance, up close (sharp sight) she notices
      * this often; through the blur only when looking right at them (within noticeCone degrees),

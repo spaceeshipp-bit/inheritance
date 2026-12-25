@@ -407,6 +407,7 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
     add('gravy', met !== undefined ? 9.35 : 8.2, true, met === undefined ? [
       'Lost sight of {n} for a bit. Gone down to help with the washing-up, I expect. Somebody has to.',
       'Looked round for {n} and there was no {n}. Then there was. I put it down to the sherry.',
+      '{n} slipped out for a minute. One does not ask. We all get to that age.',
     ] : tutted ? [
       '{n} walked in covered in gravy. I took some off their share. I did not need to know what it was for.',
       '{n} was brown to the ears and leaving a trail. I have never seen anybody look so guilty, so I saw to it.',
@@ -414,8 +415,10 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
       '{n} was brown all over, and shining. Somebody has been abroad and not said.',
       '{n} came past covered in gravy. I said nothing. I have hidden the trifle.',
       '{n} has been at the gravy with both hands and, by the look of it, both feet.',
+      'There was a smell of Sunday lunch, and when I looked it was {n}.',
+      '{n} has taken to wearing brown. It does not suit them, and it is coming off on the door handles.',
     ], own ? ['{n} got that in the dumbwaiter. {n} got into the dumbwaiter by way of her cane.', 'She did that herself, with the cane, and had forgotten it by the time the gravy came round.']
-      : ride.by ? ['{o} pushed {n} into the dumbwaiter. The gravy was in there already.', 'That was {o}, by way of {hatch}. {n} was only the contents.', '{n} was in the dumbwaiter. It was {o} who sent it down.']
+      : ride.by ? ['{o} pushed {n} into the dumbwaiter. The gravy was in there already.', 'That was {o}, by way of {hatch}. {n} was only the contents.', '{n} was in the dumbwaiter. It was {o} who sent it down.', '{o} had posted {n} through {hatch}, without a stamp.']
         : ['{n} fell into the dumbwaiter. Nobody pushed. I asked everybody, and they were all sorry to have missed it.'], { o: ride.by && !own ? f.nm(ride.by) : '', hatch: ride.hatch });
   }
   const swim = d.overboard[0];

@@ -1513,7 +1513,7 @@ export class GrandmaBot implements Bot {
     this.suspect(c.id, BOTS.grandma.gravySuspicion);
     this.attend(c.body.pos, 2);
     if (this.drng() < 0.5) this.later(0.4 + this.drng() * 0.4, () => m.handleEmote(this.id, 'clutch-pearls'));
-    if (this.drng() < BOTS.grandma.tutGravy) this.later(1.2 + this.drng() * 0.8, () => this.tut(c.id, 'weak'));
+    if (this.drng() < BOTS.grandma.tutGravy) this.later(1.2 + this.drng() * 0.8, () => this.tut(c.id, 'fair'));
   }
 
   /** What her eyes take in (10 times a second): who is where, holding what. */

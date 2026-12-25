@@ -98,7 +98,7 @@ function fromMoment(f: Facts, m: Moment): Omit<Lead, 't' | 'a' | 'v'> | null {
       // Cut short by the end of the visit, nobody came out and there was no gravy: no story.
       const e = at('dumbwaiter', (x) => x.victim === (m.victim ?? m.actor));
       if (e?.out === undefined) return null;
-      return story(!m.victim ? 'served-self' : m.actor === f.input.grandma ? 'sent-back' : 'served', m.victim ? 10 : 8.6, 'dumbwaiter', { hatch: e.hatch });
+      return story(!m.victim ? 'served-self' : m.actor === f.input.grandma ? 'sent-back' : 'served', m.victim ? 9.4 : 8.6, 'dumbwaiter', { hatch: e.hatch });
     }
   }
 }
@@ -181,8 +181,8 @@ function aftermath(f: Facts, s: Lead, pen: Pen): string {
     if (met !== undefined) {
       const cut = -(f.by.get(eater)?.will ?? []).filter((w) => w.t >= met && w.t - met < DUMBWAITER.gravy && w.via === 'tut').reduce((n, w) => n + w.moved, 0);
       return cut > 0
-        ? pen.line(['{nana} met {v} coming back in gravy, asked nothing, and took {j}%.', 'It cost {v} {j}% as well. {nana} says nobody innocent has ever looked like that.'], { ...slots, v, j: cut })
-        : pen.line(['{nana} watched {v} come back brown, and asked if there was any left.', '{nana} saw {v} drip past, and has sent for a cloth and a solicitor.'], { ...slots, v });
+        ? pen.line(['{nana} met {v} coming back in gravy, asked nothing, and took {j}%.', 'It cost {v} {j}% as well. {nana} says nobody innocent has ever looked like that.', '{nana} looked at {v}, and at the carpet, and took {j}% for the carpet.'], { ...slots, v, j: cut })
+        : pen.line(['{nana} watched {v} come back brown, and asked if there was any left.', '{nana} saw {v} drip past, and has sent for a cloth and a solicitor.', '{nana} passed {v} afterwards, said it was a lovely colour on them, and went the long way round.', '{nana} saw {v} come in brown and dripping, and has asked for the good chairs to be moved.'], { ...slots, v });
     }
     // Her own cane did it: there is nothing to be said about whether she noticed.
     if (s.kind !== 'served') return '';
