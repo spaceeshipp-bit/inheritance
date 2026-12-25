@@ -1,5 +1,6 @@
 // Smoke test: real client + real server, 3 browser pages in one lobby. Asserts the voice mesh
 // connects through the game server, everyone hears both others, and no page throws.
+// Small pages on the low preset: this is about voices, and three full 3D scenes starve a machine without a GPU.
 // Run: npx tsx tests/e2e/lobby-voice.ts (E2E_CLIENT_DIR=<built client> reuses a build).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -18,18 +19,18 @@ const srv = await startServer({ port, staticDir: out, quiet: true });
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const errors: string[] = [];
 try {
-  const p1 = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const p1 = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
   p1.on('pageerror', (e: Error) => errors.push('p1 ' + e.message));
-  await p1.goto(`http://127.0.0.1:${port}/?name=Ann`);
+  await p1.goto(`http://127.0.0.1:${port}/?name=Ann&gfx=low`);
   await p1.getByText('Create a new room').click();
   await p1.waitForFunction(() => new URLSearchParams(location.search).get('room'), null, { timeout: 10000 });
   const room = await p1.evaluate(() => new URLSearchParams(location.search).get('room'));
   console.log('room', room);
   const pages = [p1];
   for (const n of ['Bea', 'Cal']) {
-    const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+    const p = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
     p.on('pageerror', (e: Error) => errors.push(n + ' ' + e.message));
-    await p.goto(`http://127.0.0.1:${port}/?name=${n}&room=${room}`);
+    await p.goto(`http://127.0.0.1:${port}/?name=${n}&gfx=low&room=${room}`);
     pages.push(p);
   }
   let ok = false;

@@ -2,7 +2,7 @@
 // posed as a family moment, rendered in candidate art directions so the owner
 // can compare them before approving final graphics.
 //
-//   /lookdev.html?map=manor&look=current|storybook|cel|gorey&shot=family|hall|dinner
+//   /lookdev.html?map=manor&look=current|clay|storybook|cel|gorey&shot=family|hall|dinner
 //   ... &shot=hatch|hatch-dining|hatch-shut|gravy|scullery (the manor's dumbwaiter)
 //   ... &cam=x,y,z,lookx,looky,lookz[,fov] (any shot, from somewhere else)
 //
@@ -29,8 +29,10 @@ import { makeCat, makeHeirloom, makeShards, makeTeacup } from '../render/items.j
 import { AshPrints } from '../render/prints.js';
 import { GravyFx } from '../render/gravy.js';
 import type { AshPrint } from '../../../shared/protocol.js';
+import { loadClayCast } from '../render/clay/pack.js';
+import { ClayStage, STAGE_DIM } from '../render/clay/stage.js';
 
-type Look = 'current' | 'storybook' | 'cel' | 'gorey';
+type Look = 'clay' | 'current' | 'storybook' | 'cel' | 'gorey';
 const q = new URLSearchParams(location.search);
 const look = (q.get('look') ?? 'current') as Look;
 const mapId = (q.get('map') ?? 'manor') as MapId;
@@ -45,6 +47,7 @@ renderer.toneMappingExposure = 1.15;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
+if (look === 'clay') await loadClayCast();
 const scene = new THREE.Scene();
 const view = buildMap(mapId);
 scene.add(view.group);
@@ -105,18 +108,23 @@ const GRAVY_POSES: Pose[] = shot === 'scullery'
 /** How long since each of them came down (s): fresh, and nearly dry. */
 const GRAVY_AGE: Record<string, number> = { agatha: 1, barnaby: 20, dudley: 0.5 };
 // 'bake': the map alone (for baking its lightmap); no family, no props.
-const POSES: Pose[] = shot === 'hatch' ? HATCH_POSES : GRAVY ? GRAVY_POSES : shot.startsWith('hatch') ? [] : shot === 'dinner' || shot === 'bake' ? [] : shot === 'dead' && mapId === 'manor' ? DEAD_POSES : mapId === 'manor' ? MANOR_POSES : GENERIC_POSES;
+// The claymation sample: Nana and the one cousin who has been sculpted.
+const CLAY_POSES: Pose[] = [
+  { id: 'nana', role: 'grandma', at: { x: 0.8, y: 0, z: 1.15 }, face: { x: 0.9, y: 0, z: 5 }, emote: 'blow-kiss', t: Number(q.get('kiss') ?? 1.45) },
+  { id: 'barnaby', role: 'cousin', item: 'briefcase', color: COUSINS.find((c) => c.key === 'briefcase')!.color, at: { x: -0.95, y: 0, z: 1.0 }, face: { x: 0.6, y: 0, z: 4 }, emote: 'coffin-measure', t: 0.9 },
+];
+const POSES: Pose[] = shot === 'clay' ? CLAY_POSES : shot === 'hatch' ? HATCH_POSES : GRAVY ? GRAVY_POSES : shot.startsWith('hatch') ? [] : shot === 'dinner' || shot === 'bake' ? [] : shot === 'dead' && mapId === 'manor' ? DEAD_POSES : mapId === 'manor' ? MANOR_POSES : GENERIC_POSES;
 const models: CharacterModel[] = [];
 // 'ash': Grandpa's urn broken on the floor, and a trail of grey footprints leading to one of the family.
 const ASHY = mapId === 'manor' ? 'dudley' : 'c3';
 POSES.forEach((p, i) => {
   const cz = COUSINS[i % COUSINS.length];
-  const m = new CharacterModel({ role: p.role, color: p.color ?? cz.color, item: p.role === 'cousin' ? cz.key : null, seed: 7 + i * 31 });
+  const m = new CharacterModel({ role: p.role, color: p.color ?? cz.color, item: p.role === 'cousin' ? p.item ?? cz.key : null, seed: 7 + i * 31 });
   scene.add(m.root);
   const yaw = typeof p.face === 'number' ? p.face : Math.atan2(-(p.face.x - p.at.x), -(p.face.z - p.at.z));
   const snap = (t: number): CharSnap => ({
     id: p.id, role: p.role, pos: p.at, yaw, pitch: 0, vel: { x: 0, y: 0, z: 0 }, state: 'normal', ragdollT: 0, holding: null,
-    running: false, sneaking: false, whispering: false, charge: 0, plant: 0, leader: i === 1,
+    running: false, sneaking: false, whispering: false, charge: 0, plant: 0, leader: i === 1 && shot !== 'clay',
     ...(p.emote ? { emote: p.emote, emoteT: t } : {}),
     ...(shot === 'ash' && p.id === ASHY ? { ashy: true } : {}),
     ...(GRAVY && p.id in GRAVY_AGE ? { gravy: true } : {}),
@@ -187,8 +195,12 @@ if (view.dumbwaiter && (shot === 'scullery' || shot === 'hatch-shut')) {
 }
 
 // ── Shots ──
-const g = off(1.2, -1.0);
-if (shot === 'hatch' || shot === 'hatch-shut') {
+const g = shot === 'clay' ? { x: 0, y: 0, z: 1.1 } : off(1.2, -1.0);
+if (shot === 'clay') {
+  camera.position.set(-0.05, 1.12, 4.3);
+  camera.lookAt(-0.03, 1.5, 0);
+  camera.fov = 47;
+} else if (shot === 'hatch' || shot === 'hatch-shut') {
   camera.position.set(HATCH_X - 1.7, 1.75, -8.1);
   camera.lookAt(HATCH_X + 0.1, 1.25, -11.6);
   camera.fov = 52;
@@ -299,7 +311,14 @@ function shadows(on: boolean): void {
 
 let draw: () => void = () => renderer.render(scene, camera);
 
-if (look === 'storybook') {
+if (look === 'clay') {
+  const stage = new ClayStage(renderer, scene);
+  hemi.intensity *= STAGE_DIM.fill; amb.intensity *= STAGE_DIM.fill;
+  if (mapId === 'manor') view.lights[0].light.intensity *= STAGE_DIM.hall;
+  const focus = Number(q.get('focus')) || camera.position.distanceTo(new THREE.Vector3(g.x, 1, g.z));
+  const lens = q.has('lens') ? Number(q.get('lens')) : 0.6;
+  draw = () => stage.render(camera, { time: 0, focus, lens });
+} else if (look === 'storybook') {
   // Wes Anderson by way of Aardman: soft key light with real shadows, ambient occlusion
   // in every corner, a warm pastel grade, a little glow on the lamps, a soft vignette.
   const key = new THREE.SpotLight('#ffe2b8', 140, 30, 0.75, 0.6, 1.4);

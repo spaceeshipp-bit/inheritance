@@ -1,6 +1,8 @@
 // Procedural meshes for props: the cousins' signature items, heirloom variants,
 // shards, Mittens the cat, the teacup and the pills. Origins sit at the base.
 import * as THREE from 'three';
+import { clayHeirloom } from './clay/heirlooms.js';
+import { clay } from './clay/look.js';
 import type { ItemKey } from '../../../shared/constants.js';
 import { rng } from '../util.js';
 import { mat } from './materials.js';
@@ -111,6 +113,7 @@ export const HEIRLOOM_COLORS: Record<string, string> = {
 
 /** An heirloom (0.3-0.65 m) sitting on a pedestal top. */
 export function makeHeirloom(variant: string): THREE.Group {
+  if (clay()) return clayHeirloom(variant);
   const g = new THREE.Group();
   g.name = `heirloom-${variant}`;
   switch (variant) {

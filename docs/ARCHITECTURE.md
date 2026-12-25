@@ -41,6 +41,11 @@ client/        Browser client (Vite root).
   src/controls.ts  Every control: default key, place on a controller, the player's bindings, and what a key is called.
   src/input.ts   Keyboard/mouse (pointer lock) + Gamepad API → controls → InputMsg at TICK_HZ, plus actions.
   src/render/    Three.js scene: map, characters (procedural, floppy when ragdolled), props, cameras.
+  src/render/clay/  The claymation sample, only with ?look=clay (look.ts): sculpt.ts (shapes from
+                 distances), puppet.ts (the cast on the usual joints), pack.ts + cast.bin (the shapes,
+                 baked by scripts/bake-clay.ts: run it after changing one), material.ts, textures.ts,
+                 hall.ts (joinery), heirlooms.ts, portraits.ts + portraits.webp (painted by
+                 scripts/paint-portraits.ts), stage.ts (sun, shadows, reflection, lens; manor only).
   src/hud/       DOM overlays: lobby, mini-will, parchment, Nana Senses, wish, quick-chat wheel, bubbles, toasts, reading/vote/results.
                  evening.ts: the results' three pages. paper/: the front page set in type (layout), printed (paint) and illustrated (woodcuts).
   src/audio/     Synthesised SFX via WebAudio (no asset files): crash, quill, whistle, footsteps, cane, ding.

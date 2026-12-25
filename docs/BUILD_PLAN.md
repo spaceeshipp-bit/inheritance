@@ -11,9 +11,20 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
   - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
     played it yet). `docs/PLAYTEST.md` is the host's page: `npm run share` or Render, what to tell
     friends, a 75-minute evening, what to ask. Neither way of hosting has been tried for real.
-  - Graphics: proposed, not yet approved: the claymation, doll's-house look of the concept frames in
-    the owner's Higgsfield library, starting with one finished sample in the game (Nana, one cousin,
-    the manor hall) for the owner to approve before anything else changes. Ask which look they want first.
+  - Graphics: **a claymation sample is built and waits for the owner's approval** (Nana, one cousin and
+    the manor hall, as promised; nothing else changes until they say so). Open the game with
+    `?look=clay` in the address. Without it the game looks exactly as before (same-size look-dev
+    shots match but for the censor mosaic, which is random every time).
+    - Sculpted so far: Nana, and the cousin who carries the briefcase. The other cousins, the items,
+      the cat, and every other room and house are still the plain ones.
+    - Code: `client/src/render/clay/` (see ARCHITECTURE.md). Pictures: `lookshots.ts --shots clay
+      --looks clay --dpr 2`, `tests/e2e/clayshots.ts` (the real client), `tests/e2e/claystudio.ts`.
+    - Cost: about 1-2.7 million triangles a frame with everyone in the hall, against 0.14 million;
+      never tried on a real graphics card (this machine draws in software). The medium preset drops
+      the floor's reflection, low drops all the new lighting. Before a full rollout: levels of
+      detail, and instanced balusters and beads.
+    - If approved, decide this first: sculpted cousins have silhouettes of their own, and Nana is
+      not meant to tell cousins apart when she only sees shapes. Draw one common silhouette then.
 - The look book (maps, eight path-traced renders, gestures, four art directions, asset sources) is a
   private Claude artifact: https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict:
   a good base, with the graphics level-up to come later, so lightmap baking is paused

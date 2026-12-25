@@ -13,6 +13,8 @@ import { makeItem } from './items.js';
 import { EmoteRig, emotePose, type BodyPose } from './emotes.js';
 import { GravyClock, GravyCoat, dryness } from './gravy.js';
 import type { EmoteId } from '../../../shared/emotes.js';
+import { clay } from './clay/look.js';
+import { ClayPuppet, bandMaterial, type PuppetKind } from './clay/puppet.js';
 
 export type Degrade = 'none' | 'heavy' | 'shapes';
 
@@ -120,6 +122,8 @@ export class CharacterModel {
   /** Near-camera fade: current opacity and per-material transparent copies. */
   private fade = 1;
   private fadeMats = new Map<THREE.Material, THREE.Material>();
+  /** The claymation sample (?look=clay): a sculpted body for those who have one, hung on this skeleton. */
+  private puppet: ClayPuppet | null = null;
 
   constructor(look: CharLook) {
     this.look = look;
@@ -127,13 +131,14 @@ export class CharacterModel {
     const g = look.role === 'grandma';
     this.scale = g ? 1.12 : 1;
     this.hipH = g ? 0.86 : 0.9;
+    const puppet: PuppetKind | null = !clay() ? null : g ? 'nana' : look.item === 'briefcase' ? 'schemer' : null;
     this.root.add(this.yawG);
     this.yawG.add(this.tumbleG);
     this.tumbleG.add(this.leanG);
     this.tumbleG.position.y = this.hipH;
     this.yawG.scale.setScalar(this.scale);
     this.yawG.add(this.front);
-    this.build();
+    if (puppet) this.buildClay(puppet); else this.build();
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), blobMaterial());
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.012;
@@ -146,6 +151,7 @@ export class CharacterModel {
     this.joints.head.obj.add(this.halo);
     this.joints.head.obj.add(this.headTop);
     this.headTop.position.y = 0.55;
+    if (puppet) { this.halo.position.y = 0.76; this.headTop.position.y = 0.76; }
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o !== this.shadow) {
         o.userData.mat = o.material;
@@ -167,6 +173,36 @@ export class CharacterModel {
     this.leanG.add(o);
     this.joints[name] = { obj: o, rx: 0, rz: 0, vx: 0, vz: 0, tx: 0, tz: 0 };
     return o;
+  }
+
+  /** Sculpted instead of assembled: the same joints, hands and head, moved to suit. */
+  private buildClay(kind: PuppetKind): void {
+    const D = ClayPuppet.dims(kind);
+    this.hipH = D.hip;
+    this.tumbleG.position.y = D.hip;
+    for (const s of [-1, 1]) {
+      this.joint(s < 0 ? 'legL' : 'legR', s * D.hipX, 0, 0);
+      this.joint(s < 0 ? 'armL' : 'armR', s * D.shoulder[0], D.shoulder[1], 0);
+    }
+    const head = this.joint('head', 0, D.neck, 0);
+    if (kind !== 'nana') {
+      const pi = bandPatternIndex(this.look.item);
+      this.bandPlain = bandMaterial(this.look.color, null);
+      this.bandPatterned = pi >= 0 ? bandMaterial(this.look.color, bandPatternTexture(pi)) : this.bandPlain;
+    }
+    const p = (this.puppet = new ClayPuppet(kind, this.leanG, head, this.bandPlain));
+    this.hands = p.hands;
+    this.ashFeet = p.ash;
+    this.bandMeshes = p.bands;
+    this.specs = p.specs;
+    this.mouthMesh = new THREE.Mesh(); // (the puppet has its own)
+    if (this.look.item) {
+      const it = makeItem(this.look.item);
+      it.position.set(0, 0.06, 0.2);
+      it.rotation.set(0.1, Math.PI, 0);
+      this.leanG.add(it);
+      this.item = it;
+    }
   }
 
   private build(): void {
@@ -475,6 +511,7 @@ export class CharacterModel {
       }
       j.obj.rotation.set(j.rx, 0, j.rz);
     }
+    this.puppet?.pose({ c, dt, emote: this.emoteId, emoteT: this.emoteClock, mouth: f.mouth, holding: f.holding, limp: floppy, joints: J });
     this.shadow.visible = f.degrade !== 'shapes';
     this.shadow.position.set(0, 0.012, 0);
     this.shadow.scale.setScalar((0.95 + lying * 0.6) * s);
@@ -485,7 +522,7 @@ export class CharacterModel {
     const g = this.gravyClock;
     g.update(!!c.riding, !!c.gravy, dt);
     const on = g.on && f.degrade === 'none' && this.fade > 0.6;
-    if (on) this.coat ??= new GravyCoat({ head: this.joints.head.obj, body: this.leanG, armL: this.joints.armL.obj, armR: this.joints.armR.obj });
+    if (on) this.coat ??= new GravyCoat(this.puppet?.pour ?? { head: this.joints.head.obj, body: this.leanG, armL: this.joints.armL.obj, armR: this.joints.armR.obj });
     const k = dryness(g.age);
     this.coat?.update(on, k);
     this.dripping = on ? 1 - k * 1.4 : 0;
@@ -532,7 +569,7 @@ export class CharacterModel {
     this.tumbleG.position.y += now.bob;
     this.yawG.rotation.y = c.yaw + now.spin;
     if (id && degrade !== 'shapes') {
-      this.rig ??= new EmoteRig({ body: this.leanG, head: this.joints.head.obj, handL: this.hands[0], handR: this.hands[1], front: this.front });
+      this.rig ??= new EmoteRig({ body: this.leanG, head: this.puppet?.headFit ?? this.joints.head.obj, handL: this.hands[0], handR: this.hands[1], front: this.front });
       this.rig.show(id, this.emoteClock, degrade !== 'none');
     } else this.rig?.hide();
   }

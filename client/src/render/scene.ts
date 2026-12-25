@@ -10,6 +10,8 @@ import type { View } from '../state.js';
 import { damp, hashStr } from '../util.js';
 import { CameraRig } from './camera.js';
 import { CharacterModel, type Degrade } from './characters.js';
+import { clay } from './clay/look.js';
+import { ClayStage, STAGE_DIM } from './clay/stage.js';
 import { applyBakedLight } from './baked.js';
 import { buildMap, type MapView } from './map.js';
 import { mapById, type MapId } from '../../../shared/map.js';
@@ -122,6 +124,8 @@ export class GameRenderer {
   private tmpC = new THREE.Vector3();
   private w = 1;
   private h = 1;
+  /** The claymation sample's lighting and lens (?look=clay, in the manor; null in the ordinary look). */
+  private stage: ClayStage | null = null;
   private lastSense: GrandmaSenseState | null = null;
   private quality: Quality;
   /** Dynamic resolution ('auto'): fraction of the device pixel ratio actually rendered. */
@@ -158,6 +162,10 @@ export class GameRenderer {
     this.candle = new THREE.PointLight('#ffb070', 0, 6, 1.6);
     this.scene.add(this.candle);
 
+    if (clay()) {
+      this.stage = new ClayStage(this.renderer, this.scene);
+      for (const l of this.stage.lights) this.lights.push({ light: l, base: l.intensity, minor: false });
+    }
     this.map = this.mapView('manor');
     this.showMap(this.map);
     this.applyLightPreset();
@@ -261,14 +269,33 @@ export class GameRenderer {
   private applyLightPreset(): void {
     const low = this.quality === 'low';
     this.gravy.low = low;
+    if (this.stage) {
+      this.stage.on = this.staged;
+      this.stage.shine = this.quality !== 'medium';
+      const hall = this.lights.find((l) => l.map);
+      if (hall && this.map.id === 'manor') { this.hallLamp ??= hall.base; hall.base = this.hallLamp * (this.staged ? STAGE_DIM.hall : 1); hall.light.intensity = hall.base; }
+    }
     for (const l of this.lights) {
       if (l.minor) l.light.visible = !low;
       if (l.light instanceof THREE.HemisphereLight || l.light instanceof THREE.AmbientLight) {
-        l.base = (l.light instanceof THREE.HemisphereLight ? 1.1 : 0.25) * (low ? 1.45 : 1);
+        l.base = (l.light instanceof THREE.HemisphereLight ? 1.1 : 0.25) * (low ? 1.45 : 1) * (this.staged ? STAGE_DIM.fill : 1);
         l.light.intensity = l.base;
       }
     }
   }
+
+  /** Is the claymation lighting in use: that look, the manor, and not the low preset. */
+  private get staged(): boolean { return !!this.stage && this.map.id === 'manor' && this.quality !== 'low'; }
+  private hallLamp: number | null = null;
+
+  /** Draw the plain truth (no Grandma filter) from `cam` to the whole canvas. `focus`: how far off the subject is. */
+  private draw(cam: THREE.PerspectiveCamera, time: number, focus: number, lens: number): void {
+    if (this.stage && this.staged) { this.stage.render(cam, { time, focus, lens, level: this.level }); return; }
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.scene, cam);
+  }
+  /** How bright the house's lights are now (the Storm), 0..1. */
+  private level = 1;
 
   get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
   get camera(): THREE.PerspectiveCamera { return this.rig.camera; }
@@ -383,9 +410,10 @@ export class GameRenderer {
     const fl = this.flashK;
     const stormy = f.dark || f.flash;
     const lit = litBy(f.flash, fl, this.calm);
-    const level = stormy ? 0.12 + 0.88 * fl : 1;
+    const level = (this.level = stormy ? 0.12 + 0.88 * fl : 1);
     for (const l of this.lights) l.light.intensity = l.base * level;
     this.map.lightLevel?.(level);
+    if (this.staged) this.stage?.ready(level);
     setGravyLight(level);
     this.lightning.intensity = 4.5 * fl;
     // In the dark the tall windows still read as pale silhouettes.
@@ -439,8 +467,7 @@ export class GameRenderer {
       cam.position.set(p.pos.x, p.pos.y, p.pos.z);
       cam.lookAt(p.look.x, p.look.y, p.look.z);
       this.scene.fog = null;
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this.scene, cam);
+      this.draw(cam, f.time, cam.position.distanceTo(this.tmpA.set(p.look.x, p.look.y, p.look.z)), 0.3);
     } else if (f.cinematic) {
       this.frameIdle(f.time, true);
     } else if (isGrandma) {
@@ -459,8 +486,8 @@ export class GameRenderer {
       this.rig.updateCousin(pos, f.yaw, f.pitch, dt, this.map.blockers);
       this.candle.position.copy(this.rig.camera.position);
       this.scene.fog = stormy && !lit ? this.cousinDarkFog : null;
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this.scene, this.rig.camera);
+      // In play everything near enough to matter stays sharp.
+      this.draw(this.rig.camera, f.time, Math.max(2.5, this.rig.boom + 1), 0.16);
     }
   }
 
@@ -480,9 +507,10 @@ export class GameRenderer {
     const stormy = !!n?.dark || !!n?.flash;
     const lit = litBy(!!n?.flash, fl, this.calm);
     const dark = stormy && !lit;
-    const level = stormy ? 0.12 + 0.88 * fl : 1;
+    const level = (this.level = stormy ? 0.12 + 0.88 * fl : 1);
     for (const l of this.lights) l.light.intensity = l.base * level;
     this.map.lightLevel?.(level);
+    if (this.staged) this.stage?.ready(level);
     setGravyLight(level);
     this.lightning.intensity = 4.5 * fl;
     this.map.windows.emissiveIntensity = stormy ? 0.3 + 2.7 * fl : 0.9;
@@ -564,6 +592,7 @@ export class GameRenderer {
   frameIdle(t: number, keepLights = false): void {
     this.rig.hideViewModel();
     if (!keepLights) {
+      this.level = 1;
       for (const l of this.lights) l.light.intensity = l.base;
       this.map.lightLevel?.(1);
       setGravyLight(1);
@@ -582,8 +611,7 @@ export class GameRenderer {
     cam.position.set(c.x + Math.sin(a) * rx, c.y + Math.sin(t * 0.13) * 0.4, c.z + Math.cos(a) * rz);
     cam.lookAt(look.x, look.y, look.z);
     this.map.tick?.(t, 1 / 60, { dark: false, flash: false });
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.scene, cam);
+    this.draw(cam, t, 7, 0.3);
   }
 
   private cousinDarkFog = new THREE.Fog('#05040a', 2, 16);

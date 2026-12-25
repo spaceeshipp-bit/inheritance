@@ -18,6 +18,11 @@ import { mat, tiles, wallpaper, wood } from '../materials.js';
 import { DumbwaiterRig, HATCH, PULLEY_R, ROPE_TILE, type DumbwaiterEnd } from '../dumbwaiter.js';
 import { gravyMaterial } from '../gravy.js';
 import { ViewBuilder, boxMesh, stairs, type MapView } from './kit.js';
+import { clay } from '../clay/look.js';
+import { ClayHall, planed, softBox } from '../clay/hall.js';
+import { addRelief, polishFloor } from '../clay/material.js';
+import { drawSitter } from '../clay/portraits.js';
+import { clayCarpet, clayChequer, clayDamask, clayMarble, paintOver } from '../clay/textures.js';
 
 type Mat = THREE.Material;
 /** The way a thing faces (its front's normal): S = +z, N = -z, E = +x, W = -x. */
@@ -918,6 +923,11 @@ export function buildManor(def: MapDef): MapView {
     water: mat('#3a7a7a', { rough: 0.1, emissive: '#1a4a4a', emissiveIntensity: 0.6 }),
     frondMat: new THREE.MeshStandardMaterial({ map: frond(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }),
   };
+  // The claymation look (?look=clay) has materials and joinery of its own (render/clay/).
+  if (clay()) {
+    for (const k of Object.keys(M) as (keyof typeof M)[]) { M[k] = M[k].clone(); M[k].userData.cast = !['outside', 'plaster', 'glass', 'soot', 'gilt'].includes(k); }
+    M.marble.map = clayMarble('white', '#efe8dc', '#8f8274'); M.blackMarble.map = clayMarble('noir', '#1d1a1d', '#c8b48c');
+  }
   // Glowing things: the Storm's power cut turns these down (see tick).
   const glow = {
     bulb: mat('#fff4d6', { emissive: '#ffd89a', emissiveIntensity: 2.2 }),
@@ -933,13 +943,22 @@ export function buildManor(def: MapDef): MapView {
   const windows = new THREE.MeshStandardMaterial({ color: '#cfe0ff', emissive: '#bcd3ff', emissiveIntensity: 0.9, roughness: 0.2, emissiveMap: rain() });
   const stained = mat('#ffffff', { map: stainedGlass(), emissive: '#ffffff', emissiveIntensity: 0.9, rough: 0.3 });
   stained.emissiveMap = stainedGlass();
+  const hallC = clay() ? new ClayHall({ add: (o, block) => { v.add(o, block); return o; }, M, glow }) : null;
   const booksMat = mat('#ffffff', { map: books(), rough: 0.85 });
   const signs = new Atlas(2048, 1536);
   const signMat = mat('#ffffff', { map: signs.tex, rough: 0.6 });
-  const portraitsAtlas = new Atlas(1024, 1024);
+  const portraitsAtlas = hallC ? new Atlas(2048, 2048) : new Atlas(1024, 1024);
   const portraitMat = mat('#ffffff', { map: portraitsAtlas.tex, rough: 0.7 });
   const portraitUV = new Map<string, UV>();
-  for (const [k, spec] of Object.entries(PORTRAITS)) portraitUV.set(k, portraitsAtlas.region(240, 250, (g, x, y, w, h) => drawPortrait(g, x, y, w, h, spec)));
+  if (hallC) {
+    // In oils: painted twice the size, then gone over with a brush.
+    for (const [i, [k, spec]] of Object.entries(PORTRAITS).entries()) {
+      const c = document.createElement('canvas'); c.width = 480; c.height = 500;
+      const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+      if (!drawSitter(g, k, 0, 0, 480, 500)) { g.scale(2, 2); drawPortrait(g, 0, 0, 240, 250, spec); g.setTransform(1, 0, 0, 1, 0, 0); paintOver(c, i + 3); }
+      portraitUV.set(k, portraitsAtlas.region(480, 500, (to, x, y) => to.drawImage(c, x, y)));
+    }
+  } else for (const [k, spec] of Object.entries(PORTRAITS)) portraitUV.set(k, portraitsAtlas.region(240, 250, (g, x, y, w, h) => drawPortrait(g, x, y, w, h, spec)));
 
   /** Room styles: wallpaper, panelling (wainscot), dado rail, skirting, cornice. */
   interface Style { paper: Mat; paperTile: number; wainscot?: { h: number; m: Mat; rail: Mat }; skirting: Mat; cornice?: Mat }
@@ -957,6 +976,12 @@ export function buildManor(def: MapDef): MapView {
     Pantry: { paper: mat('#93a9b0', { rough: 0.95 }), paperTile: 1, skirting: M.darkWood },
     Scullery: { paper: mat('#b8cbb0', { rough: 0.95 }), paperTile: 1, wainscot: { h: 1.5, m: mat('#f4f4ec', { map: wallTiles(), rough: 0.3 }), rail: mat('#2f4a3a') }, skirting: M.darkWood },
   };
+  const clayPlaster = hallC ? addRelief(new THREE.MeshStandardMaterial({ color: '#d9c49a', roughness: 0.85 }), { depth: 0.002, tile: 0.8 }) : null;
+  if (hallC) {
+    const silk = (key: string, a: string, b: string): Mat => addRelief(new THREE.MeshStandardMaterial({ map: clayDamask(key, a, b), roughness: 0.68 }), { relief: 'weave', depth: 0.0005, tile: 0.2 });
+    STYLE.Hall = { ...STYLE.Hall, paper: silk('hall', '#541a22', '#7c333a'), paperTile: 1.3, cornice: clayPlaster! };
+    STYLE.Gallery = { ...STYLE.Gallery, paper: silk('gallery', '#17403f', '#2c605c'), paperTile: 1.3, cornice: clayPlaster! };
+  }
   const jamb = M.darkWood;
 
   /** Which room a point looks into ('Jamb' inside a doorway's wall thickness, 'Outside' beyond the house). */
@@ -1000,7 +1025,14 @@ export function buildManor(def: MapDef): MapView {
     v.add(g, block);
     return g;
   };
+  let soft = false; // the clay hall's furniture: every edge rounded
   const bx = (g: THREE.Object3D, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: Mat | Mat[], tile = 1): THREE.Mesh => {
+    if (soft && !Array.isArray(m)) {
+      const b = new THREE.Mesh(softBox(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), tile), m);
+      b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      g.add(b);
+      return b;
+    }
     const mesh = boxMesh(x0, y0, z0, x1, y1, z1, m, tile);
     g.add(mesh);
     return mesh;
@@ -1040,9 +1072,10 @@ export function buildManor(def: MapDef): MapView {
   const painting = (key: string, x: number, y: number, z: number, face: Face, w = 0.9, h = 1.1, plaque?: (string | Line)[], frame: Mat = M.gilt): void => {
     const g = grp(x, y, z, face);
     const fw = 0.09;
-    bx(g, -w / 2 - fw, -h / 2 - fw, 0, w / 2 + fw, h / 2 + fw, 0.05, frame);
-    bx(g, -w / 2 - fw * 0.4, -h / 2 - fw * 0.4, 0.05, w / 2 + fw * 0.4, h / 2 + fw * 0.4, 0.07, M.darkWood);
-    plane(g, uvPlane(w, h, portraitUV.get(key)!), portraitMat, 0, 0, 0.075);
+    if (hallC && soft && frame === M.gilt) hallC.pictureFrame(g, w, h);
+    else bx(g, -w / 2 - fw, -h / 2 - fw, 0, w / 2 + fw, h / 2 + fw, 0.05, frame);
+    if (!(hallC && soft)) bx(g, -w / 2 - fw * 0.4, -h / 2 - fw * 0.4, 0.05, w / 2 + fw * 0.4, h / 2 + fw * 0.4, 0.07, M.darkWood);
+    plane(g, uvPlane(w, h, portraitUV.get(key)!), portraitMat, 0, 0, hallC && soft ? 0.034 : 0.075);
     if (plaque) signAt(g, plaque, Math.min(0.7, w * 0.8), 0.16, 0, -h / 2 - fw - 0.12, 0.03, SIGN.brass);
   };
 
@@ -1072,7 +1105,7 @@ export function buildManor(def: MapDef): MapView {
   // ═════════ Structure: floors, walls (per room, both sides), ceilings, doorways ═════════
 
   const FLOOR: Record<string, { m: Mat; tile: number }> = {
-    'Front hall floor': { m: mat('#ffffff', { map: chequer(), rough: 0.25 }), tile: 1.2 },
+    'Front hall floor': { m: hallC ? polishFloor(new THREE.MeshStandardMaterial({ map: clayChequer(), roughness: 0.3 })) : mat('#ffffff', { map: chequer(), rough: 0.25 }), tile: 1.2 },
     'Kitchen floor': { m: mat('#ffffff', { map: tiles(), rough: 0.5 }), tile: 1 },
     'Drawing room floor': { m: mat('#ffffff', { map: parquet('parquetLight', '#b07a44', '#9a6434'), rough: 0.45 }), tile: 1 },
     'Conservatory floor': { m: mat('#ffffff', { map: encaustic(), rough: 0.6 }), tile: 0.8 },
@@ -1117,6 +1150,18 @@ export function buildManor(def: MapDef): MapView {
       if (s.a1 - s.a0 < 0.06) continue;
       const st = STYLE[s.room];
       const fl = floorLevel(s.room);
+      if (hallC && (s.room === 'Hall' || s.room === 'Gallery')) {
+        // Real joinery, stopping for the doors and windows set into it.
+        const front = s.axis === 'z' && s.at === 6, top = ROOM_H[s.room], saint = s.room === 'Gallery' && s.axis === 'z' && s.dir === 1;
+        const cut = (holes: [number, number, number][], run: (a: number, b: number, h: number) => void): void => {
+          let at = s.a0;
+          for (const [a, b, h] of holes) { if (b <= s.a0 || a >= s.a1) continue; if (a > at) run(at, a, -1); if (h > 0) run(Math.max(at, a), Math.min(s.a1, b), h); at = Math.max(at, b); }
+          if (at < s.a1) run(at, s.a1, -1);
+        };
+        if (p.min.y <= fl + 0.01) cut(front ? [[-5.8, -3.8, 0.7], [-1.45, 1.45, 0], [3.8, 5.8, 0.7]] : saint ? [[-1.75, 1.75, 0]] : [], (a, b, h) => hallC.wainscot(s.axis, s.at, s.dir, a, b, fl, h > 0 ? h : st.wainscot!.h));
+        if (p.max.y >= top - 0.01) hallC.cornice(s.axis, s.at, s.dir, s.a0, s.a1, top, clayPlaster!);
+        continue;
+      }
       const strip = (y0: number, y1: number, depth: number, m: Mat, tu = 1, tv = 1) => {
         if (y1 <= p.min.y + 0.001 || y0 >= p.max.y - 0.001) return;
         const ya = Math.max(y0, p.min.y), yb = Math.min(y1, p.max.y);
@@ -1179,6 +1224,7 @@ export function buildManor(def: MapDef): MapView {
       const room = roomOf(probe);
       const am = ARCHITRAVE[room] ?? M.darkWood;
       const out = side * 0.05;
+      if (hallC && room === 'Hall') { hallC.doorHead(d.thinX ? 'x' : 'z', wallFace, side, d.a0, d.a1, d.top, d.thinX && mid > -8); continue; }
       const piece = (s0: number, s1: number, y0: number, y1: number) => {
         if (d.thinX) v.add(boxMesh(Math.min(wallFace, wallFace + out), y0, s0, Math.max(wallFace, wallFace + out), y1, s1, am));
         else v.add(boxMesh(s0, y0, Math.min(wallFace, wallFace + out), s1, y1, Math.max(wallFace, wallFace + out), am));
@@ -1247,8 +1293,11 @@ export function buildManor(def: MapDef): MapView {
     v.add(mesh, true);
   };
   const cofferHall = mat('#ffffff', { map: coffers('cofferHall', '#d8c8a8', '#a88c5c', '#7a5a2a', '#c9a24a'), rough: 0.9 });
-  ceilingPlane(-8, -8, 8, 6, HALL_HEIGHT, cofferHall, 2);
-  ceilingPlane(-8, -12, 8, -8, HALL_HEIGHT, cofferHall, 2);
+  if (hallC) hallC.ceiling(-8, -12, 8, 6, HALL_HEIGHT, clayPlaster!);
+  else {
+    ceilingPlane(-8, -8, 8, 6, HALL_HEIGHT, cofferHall, 2);
+    ceilingPlane(-8, -12, 8, -8, HALL_HEIGHT, cofferHall, 2);
+  }
   ceilingPlane(8, -6, 16, 6, KITCHEN_HEIGHT, M.plaster);
   ceilingPlane(-22, -6, -8.3, 6, HT.drawing, mat('#ffffff', { map: roseCeiling(), rough: 0.95 }));
   ceilingPlane(-22, -21, -8.3, -6.3, HT.library, mat('#ffffff', { map: beams('libBeams', '#2a3a2e', '#2a1a10'), rough: 0.9 }), 1.6);
@@ -1268,6 +1317,7 @@ export function buildManor(def: MapDef): MapView {
   const windowAt = (x: number, z: number, face: Face, w: number, y0: number, y1: number, curtain?: Mat, pelmet: Mat = M.gilt, frame: Mat = M.white): void => {
     const g = grp(x, 0, z, face);
     const h = y1 - y0;
+    if (hallC && soft) { hallC.window(g, w, y0, y1, windows, frame); if (curtain) hallC.curtains(g, w, y1); return; }
     bx(g, -w / 2, y0, 0, w / 2, y1, 0.01, windows);
     bx(g, -w / 2 - 0.1, y0 - 0.06, 0, w / 2 + 0.1, y0, 0.16, frame); // sill
     bx(g, -w / 2 - 0.08, y1, 0, w / 2 + 0.08, y1 + 0.08, 0.06, frame);
@@ -1308,6 +1358,7 @@ export function buildManor(def: MapDef): MapView {
 
   /** A chandelier: arms of candle bulbs in tiers, crystal drops. */
   const chandelier = (x: number, y: number, z: number, r: number, arms: number, ceilingY: number, metal: Mat = M.brass): void => {
+    if (hallC && soft) { hallC.chandelier(x, y, z, r, arms, ceilingY); return; }
     const g = grp(x, y, z);
     cyl(g, 0, 0.3, 0, 0.015, 0.015, ceilingY - y - 0.3, metal, 6);
     ball(g, 0, ceilingY - y - 0.04, 0, 0.12, metal, 1, 0.4, 1);
@@ -1341,6 +1392,7 @@ export function buildManor(def: MapDef): MapView {
   /** A wall sconce: brass back plate, two candle bulbs and a little shade. */
   const sconce = (x: number, y: number, z: number, face: Face): void => {
     const g = grp(x, y, z, face);
+    if (hallC && soft) { hallC.sconce(g); return; }
     bx(g, -0.06, -0.12, 0, 0.06, 0.12, 0.03, M.brass);
     for (const s of [-1, 1]) {
       cyl(g, s * 0.11, -0.02, 0.12, 0.03, 0.025, 0.04, M.brass, 8);
@@ -1354,6 +1406,7 @@ export function buildManor(def: MapDef): MapView {
   const pedestalAt = (b: Box, m: Mat = M.marble): void => {
     const { min: a, max: c } = b;
     const cx = (a.x + c.x) / 2, cz = (a.z + c.z) / 2, h = c.y - a.y, w = c.x - a.x, d = c.z - a.z;
+    if (hallC && soft) { hallC.pedestal(cx, cz, a.y, w, d, h, m); return; }
     v.add(boxMesh(a.x, a.y, a.z, c.x, a.y + 0.14, c.z, m), true);
     v.add(boxMesh(a.x + 0.05, a.y + 0.14, a.z + 0.05, c.x - 0.05, a.y + 0.2, c.z - 0.05, m), true);
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.28, Math.min(w, d) * 0.32, h - 0.32, 12), m);
@@ -1439,6 +1492,7 @@ export function buildManor(def: MapDef): MapView {
   /** A club or wing chair with rolled arms (its footprint centred at x, z). */
   const armchair = (x: number, z: number, face: Face, m: Mat, w = 0.85, wings = false): THREE.Group => {
     const g = grp(x, 0, z, face);
+    if (hallC && soft && wings) { hallC.wingChair(g, w); return g; }
     const d = 0.8;
     bx(g, -w / 2, 0.1, -d / 2, w / 2, 0.45, d / 2, m);
     bx(g, -w / 2 + 0.12, 0.45, -d / 2 + 0.2, w / 2 - 0.12, 0.55, d / 2, m);
@@ -1592,7 +1646,12 @@ export function buildManor(def: MapDef): MapView {
   // ═════════════════════════════ The front hall ═════════════════════════════
 
   // Grand staircase: oak treads, crimson runner with brass rods.
-  for (const r of def.ramps) stairs(v, r, { step: M.oak, side: M.mahogany, carpet: mat('#7a1424', { rough: 0.95 }), rod: M.brass, banister: M.mahogany, knob: M.brass });
+  soft = !!hallC;
+  const gold = hallC ? addRelief(new THREE.MeshStandardMaterial({ color: '#c89a3c', roughness: 0.7 }), { relief: 'weave', depth: 0.001, tile: 0.2 }) : null;
+  const pile = hallC ? addRelief(new THREE.MeshStandardMaterial({ color: '#74141f', roughness: 0.95 }), { relief: 'weave', depth: 0.002, tile: 0.35, soft: 0.7, glow: '#ff8a80' }) : null;
+  if (gold && pile) gold.userData.cast = pile.userData.cast = true;
+  if (hallC) for (const r of def.ramps) hallC.stairs(r, pile!, gold!);
+  else for (const r of def.ramps) stairs(v, r, { step: M.oak, side: M.mahogany, carpet: mat('#7a1424', { rough: 0.95 }), rod: M.brass, banister: M.mahogany, knob: M.brass });
   {
     const r = def.ramps[0];
     // The warning on the first riser, and again on the newel post.
@@ -1601,7 +1660,7 @@ export function buildManor(def: MapDef): MapView {
     const n = grp(r.minX - 0.05, 0, r.zStart + 0.085, 'S');
     signAt(n, ['MIND THE STEP', { t: '(Barnaby)', italic: true, s: 0.8 }], 0.15, 0.12, 0, 0.92, 0, SIGN.brass);
     // Stringers dressing the stair sides.
-    for (const x of [r.minX - 0.02, r.maxX + 0.02]) {
+    if (!hallC) for (const x of [r.minX - 0.02, r.maxX + 0.02]) {
       const len = Math.hypot(r.zEnd - r.zStart, r.yEnd - r.yStart);
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, len), M.mahogany);
       s.position.set(x, (r.yStart + r.yEnd) / 2 + 0.05, (r.zStart + r.zEnd) / 2);
@@ -1624,6 +1683,7 @@ export function buildManor(def: MapDef): MapView {
   }
   for (const b of boxes.filter((x) => x.kind === 'railing' && x.solid)) {
     const { min: a, max: c } = b;
+    if (hallC) { hallC.balustrade(a, c); continue; }
     v.add(boxMesh(a.x, c.y - 0.08, a.z - 0.04, c.x, c.y, c.z + 0.04, M.mahogany));
     v.add(boxMesh(a.x, a.y, a.z - 0.02, c.x, a.y + 0.07, c.z + 0.02, M.mahogany));
     for (let x = a.x + 0.11; x < c.x - 0.05; x += 0.22) {
@@ -1641,6 +1701,7 @@ export function buildManor(def: MapDef): MapView {
     const b = byLabel(label);
     const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, top = b.max.y;
     const g = grp(cx, 0, cz, 'S', true);
+    if (hallC) { hallC.column(g, top); continue; }
     bx(g, -0.3, 0, -0.3, 0.3, 0.22, 0.3, M.marble);
     cyl(g, 0, 0.22, 0, 0.25, 0.25, 0.08, M.marble, 16);
     cyl(g, 0, 0.3, 0, 0.21, 0.18, top - 0.62, M.marble, 16);
@@ -1657,8 +1718,14 @@ export function buildManor(def: MapDef): MapView {
   }
 
   // Pilasters with sconces on the hall's walls, flanking its doors and windows.
+  const pilasterM = M.marble.clone(); pilasterM.color.set('#c9b596');
   const pilaster = (x: number, z: number, face: Face, h = 5.6, lamp = true): void => {
     const g = grp(x, 0, z, face);
+    if (hallC) {
+      hallC.pilaster(g, h, pilasterM);
+      if (lamp) sconce(x + (face === 'E' ? 0.1 : face === 'W' ? -0.1 : 0), 2.5, z + (face === 'S' ? 0.1 : face === 'N' ? -0.1 : 0), face);
+      return;
+    }
     bx(g, -0.28, 0, 0, 0.28, 0.4, 0.12, M.mahogany);
     bx(g, -0.22, 0.4, 0, 0.22, h - 0.4, 0.08, mat('#ffffff', { map: marble('pilasterMarble', '#d8ccb4', '#9a8a6a'), rough: 0.35 }));
     for (const s of [-0.12, 0, 0.12]) bx(g, s - 0.02, 0.55, 0.08, s + 0.02, h - 0.55, 0.095, mat('#c4b494', { rough: 0.4 }));
@@ -1721,10 +1788,11 @@ export function buildManor(def: MapDef): MapView {
 
   // The great chandelier.
   chandelier(0, 4.45, 0.5, 1.35, 16, HALL_HEIGHT);
-  chandelier(0, 3.95, 0.5, 0.7, 8, 4.45);
+  if (!hallC) chandelier(0, 3.95, 0.5, 0.7, 8, 4.45);
   // Sconces under the gallery, by the dining room doors.
   for (const x of [-6.7, -2.1, 2.1, 7.6]) sconce(x, 1.9, -12, 'S');
 
+  if (hallC) { L.hall.position.y = 3.7; L.hall.color.set('#ffe0bc'); } // (lower, so that the beams over it are not scorched)
   // Grandma's wing chair and her side table.
   {
     const b = byLabel("Grandma's chair");
@@ -1733,7 +1801,7 @@ export function buildManor(def: MapDef): MapView {
     v.blockers.push(g);
     bx(g, -0.3, 0.98, -0.42, 0.3, 1.2, -0.39, mat('#f4efe4', { rough: 1 })); // antimacassar
     bx(g, 0.36, 0.55, -0.25, 0.62, 0.72, 0.32, mat('#8a6a9a', { rough: 1 })); // knitted blanket over an arm
-    bx(g, -0.42, 0.45, -0.2, 0.42, 0.53, 0.38, M.velvetHi);
+    if (!hallC) bx(g, -0.42, 0.45, -0.2, 0.42, 0.53, 0.38, M.velvetHi);
     const t = byLabel('Side table');
     const tx = (t.min.x + t.max.x) / 2, tz = (t.min.z + t.max.z) / 2;
     const s = grp(tx, 0, tz, 'S', true);
@@ -1842,7 +1910,13 @@ export function buildManor(def: MapDef): MapView {
   }
 
   // Portraits: the Portrait Gallery's ancestors (names struck out and re-painted), Nana glaring down at the front door.
-  painting('nana', 0, 4.55, -11.97, 'S', 1.3, 1.6, ['LADY HARROWGATE', { t: 'still with us', italic: true, s: 0.8 }]);
+  let saint: THREE.MeshStandardMaterial | null = null;
+  if (hallC) {
+    // Over the stairs, where her portrait hangs in the plainer house: Saint Nana of the Will, in stained glass.
+    const g = grp(0, 3.46, -12, 'S');
+    saint = hallC.greatWindow(g, 2.5, 1.97);
+    signAt(g, ['ERECTED BY HERSELF', { t: 'in gratitude to herself', italic: true, s: 0.8 }], 0.7, 0.17, 0, -0.24, 0.03, SIGN.brass);
+  } else painting('nana', 0, 4.55, -11.97, 'S', 1.3, 1.6, ['LADY HARROWGATE', { t: 'still with us', italic: true, s: 0.8 }]);
   painting('ambrose', -2.55, 4.6, -11.97, 'S', 0.85, 1.05, ['SIR AMBROSE HARROWGATE', { t: 'Founder · Hoarder', italic: true, s: 0.8 }]);
   painting('hester', 2.55, 4.6, -11.97, 'S', 0.85, 1.05, [{ t: 'LADY HESTER', strike: true }, { t: 'Cousin Beryl (acting)', italic: true, c: '#7a1414' }]);
   painting('cuthbert', -4.65, 4.6, -11.97, 'S', 0.85, 1.05, [{ t: 'SIR CUTHBERT', strike: true }, { t: 'no relation', italic: true, c: '#7a1414' }]);
@@ -1852,12 +1926,21 @@ export function buildManor(def: MapDef): MapView {
   painting('youngNana', -7.97, 4.6, -10.0, 'E', 0.85, 1.05, ['NANA, 1958', { t: 'before all this', italic: true, s: 0.8 }]);
   painting('dobbin', 7.97, 4.6, -10.0, 'W', 1.0, 0.8, ['DOBBIN', { t: 'never once asked for money', italic: true, s: 0.8 }]);
   painting('manor', -7.97, 3.9, -5.8, 'E', 1.4, 1.0, ['HARROWGATE MANOR', { t: 'as it will be (sold)', italic: true, s: 0.8 }]);
-  for (const x of [-5.6, 5.6, -1.3, 1.3]) sconce(x, 5.0, -11.97, 'S');
+  for (const x of hallC ? [-5.6, 5.6] : [-5.6, 5.6, -1.3, 1.3]) sconce(x, 5.0, -11.97, 'S');
 
   // The hall's great rug (under the cousins) and a semicircle at the stair foot.
-  rug(0, 2.2, 6.4, 4.6, persian('hallRug', { field: '#7a1a22', border: '#1c2a4a', ground: '#140e0a', accent: '#c9a24a', light: '#e8d8b0' }));
+  if (hallC) {
+    const col = { field: '#7e1724', border: '#1b2747', ground: '#1a100d', accent: '#b98f45', light: '#dccb9f' };
+    const top = addRelief(new THREE.MeshStandardMaterial({ map: clayCarpet('hall', col, 2048, 1472), roughness: 0.96 }), { relief: 'weave', depth: 0.0016, tile: 0.3, soft: 0.5, glow: '#ffb090' });
+    const g = grp(0, 0, 2.2);
+    plane(g, new THREE.PlaneGeometry(6.4, 4.6), top, 0, 0.016, 0, -Math.PI / 2);
+    for (const [x, z, w, d] of [[0, 2.3, 6.4, 0.01], [0, -2.3, 6.4, 0.01], [3.2, 0, 0.01, 4.6], [-3.2, 0, 0.01, 4.6]]) plane(g, planed(new THREE.BoxGeometry(w, 0.015, d)), pile!, x, 0.008, z);
+    const tassel = new THREE.CylinderGeometry(0.006, 0.004, 0.1, 4, 1, true).rotateZ(Math.PI / 2);
+    for (const s of [-1, 1]) for (let i = 0; i < 130; i++) plane(g, tassel, M.linen, s * 3.245, 0.007, -2.27 + (i * 4.54) / 129, 0, Math.sin(i * 7.3) * 0.22);
+  } else rug(0, 2.2, 6.4, 4.6, persian('hallRug', { field: '#7a1a22', border: '#1c2a4a', ground: '#140e0a', accent: '#c9a24a', light: '#e8d8b0' }));
   for (const label of ['Pedestal hall NW', 'Pedestal hall NE', 'Pedestal hall SW', 'Pedestal hall SE', 'Pedestal stair foot W', 'Pedestal stair foot E', 'Gallery pedestal 1', 'Gallery pedestal 2', 'Gallery pedestal 3', 'Gallery pedestal 4', 'Gallery pedestal by the rail W', 'Gallery pedestal by the rail E']) pedestalAt(byLabel(label));
 
+  soft = false;
   __mark('before The drawing room');
   // ═════════════════════════════ The drawing room ═════════════════════════════
   {
@@ -2766,11 +2849,13 @@ export function buildManor(def: MapDef): MapView {
   // The fires' lights flicker around whatever the scene set them to this frame (it does not always reset them).
   const fireLights = [L.drawingFire, L.libraryFire].map((l) => ({ l, raw: l.intensity, set: -1 }));
   const rainMap = windows.emissiveMap as THREE.Texture;
+  view.group.userData.stage = !!hallC;
   view.tick = (t, dt, sky) => {
     const stormy = sky.dark || sky.flash;
     // The power is out in the Storm: lamps and chandeliers go down to a glimmer; the fires keep burning.
     for (const [m, base] of GLOW_BASE) m.emissiveIntensity = base * (sky.dark ? 0.06 : 1);
     const flick = 1 + 0.18 * Math.sin(t * 7.3) + 0.12 * Math.sin(t * 13.1 + 1.3) + 0.06 * Math.sin(t * 23.7);
+    if (saint) saint.emissiveIntensity = sky.dark ? 0.05 : sky.flash ? 1.4 : 0.55;
     fireMat.emissiveIntensity = 1.5 * flick;
     embers.emissiveIntensity = 1.1 * flick;
     for (const f of fireLights) {

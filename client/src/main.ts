@@ -16,6 +16,8 @@ import { Input } from './input.js';
 import { addressFor, badRoomNote, readLink, startPlan } from './invite.js';
 import { BoundedQueue, Net, lobbyEndsOurMatch, savedSeat, simulatedLink, webSocketLink, type LinkFactory } from './net.js';
 import { parseNetSim } from '../../shared/netsim.js';
+import { clay } from './render/clay/look.js';
+import { loadClayCast } from './render/clay/pack.js';
 import { GameRenderer } from './render/scene.js';
 import { Settings } from './settings.js';
 import { GameState } from './state.js';
@@ -44,6 +46,7 @@ async function boot(): Promise<void> {
   const voice = createVoice();
   const settings = new Settings();
   void labels.readLayout();
+  if (clay()) await loadClayCast(); // ?look=clay: the claymation sample
   const renderer = new GameRenderer($('stage'), settings.get().quality);
   const input = new Input(renderer.canvas);
   const hud = new Hud($('hud'), $('labels'), $('overlay'), state);
