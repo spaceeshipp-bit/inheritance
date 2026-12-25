@@ -85,7 +85,7 @@ const fam = S.cousins.slice(0, 6);
 const famC = centroid(fam);
 const EMOS: EmoteId[] = ['heart-hands', 'the-bird', 'moon', 'coffin-measure', 'grave-stomp', 'raspberry'];
 const GENERIC_POSES: Pose[] = [
-  { id: 'nana', role: 'grandma', at: g0, face: famC, emote: 'cane-shake', t: 0.8 },
+  { id: 'nana', role: 'grandma', at: g0, face: famC, emote: 'watching-you', t: 0.8 },
   ...fam.map((p, i): Pose => ({
     id: `c${i}`, role: 'cousin', at: p,
     face: EMOS[i] === 'moon' ? { x: 2 * p.x - g0.x, y: 0, z: 2 * p.z - g0.z } : g0, emote: EMOS[i], t: EMOS[i] === 'grave-stomp' ? 0.35 : 1.0,

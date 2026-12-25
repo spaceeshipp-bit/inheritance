@@ -18,6 +18,8 @@ import { BoundedQueue, Net, lobbyEndsOurMatch, savedSeat, simulatedLink, webSock
 import { parseNetSim } from '../../shared/netsim.js';
 import { clay } from './render/clay/look.js';
 import { loadClayCast } from './render/clay/pack.js';
+import { loadCast } from './render/cast/body.js';
+import { cast } from './render/cast/look.js';
 import { GameRenderer } from './render/scene.js';
 import { Settings } from './settings.js';
 import { GameState } from './state.js';
@@ -47,6 +49,7 @@ async function boot(): Promise<void> {
   const settings = new Settings();
   void labels.readLayout();
   if (clay()) await loadClayCast(); // ?look=clay: the claymation sample
+  if (cast()) await loadCast(); // ?look=cast: the new characters
   const renderer = new GameRenderer($('stage'), settings.get().quality);
   const input = new Input(renderer.canvas);
   const hud = new Hud($('hud'), $('labels'), $('overlay'), state);

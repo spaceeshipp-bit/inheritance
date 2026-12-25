@@ -517,10 +517,8 @@ function acting(kind: PuppetKind, e: EmoteId | null, t: number, c: CharSnap): Fa
     case 'money-count': return { ...f, mouth: 'grin', lid: 0.55, low: 0.6, brow: 0.3, tilt: 0.2, gy: -0.5 };
     case 'crocodile-tears': return { ...f, mouth: 'open', lid: 0.3, low: 0.5, brow: 0.9, tilt: -1, lift: 0 };
     case 'raspberry': case 'charleston': case 'still-alive': return { ...f, mouth: 'open', lid: 0.85, low: 0.6, brow: 0.8, tilt: -0.1 };
-    case 'cane-shake': case 'wag-finger': return { ...f, mouth: Math.sin(t * 14) > 0 ? 'open' : 'cross', lid: 0.6, low: 0.6, brow: -0.6, tilt: 1 };
     case 'watching-you': return { ...f, mouth: 'cross', lid: 0.42, low: 0.45, brow: -0.6, tilt: 1 };
     case 'our-secret': return { ...f, mouth: 'kiss', lid: 0.7, low: 0.6, brow: 0.7, gx: t < 0.8 ? Math.sin(t * 6) * 0.6 : 0 };
-    case 'clutch-pearls': case 'fake-faint': return { ...f, mouth: 'open', lid: e === 'fake-faint' && t > 1 && t < 2.4 ? 0 : 1, low: 1, brow: 1.2, tilt: -0.8 };
     case null: break;
     default: return { ...f, mouth: 'grin', lid: 0.7, brow: 0.5 };
   }
@@ -541,10 +539,7 @@ function handsFor(kind: PuppetKind, e: EmoteId | null, t: number): { L?: Hand; R
         return { L: { p: [mix(-0.085, -0.2, k), mix(0.445, 0.5, k), mix(-0.3, -0.46, k)], f: [mix(0.35, -0.2, k), 1, mix(-0.12, -0.9, k)], n: [0.1, mix(0.1, 0.9, k), mix(1, -0.3, k)], shape: 'flat' }, R: cane };
       }
       case 'our-secret': return { L: { p: [-0.05, 0.47, -0.32], f: [0.2, 1, 0.05], n: [1, -0.2, 0.3], shape: 'point' }, R: cane };
-      case 'clutch-pearls': return { L: { p: [-0.08, 0.37, -0.23], f: [1, 0.35, 0.1], n: [0, 0, 1], shape: 'flat' }, R: cane };
-      case 'wag-finger': return { L: { p: [-0.2 + 0.05 * Math.sin(t * 28), 0.55, -0.36], f: [0.35 * Math.sin(t * 28), 1, -0.15], n: [0.2, 0, -1], shape: 'point' }, R: cane };
       case 'watching-you': return t < 1 ? { L: { p: [-0.07, 0.66, -0.3], f: [0, 0.8, 0.5], n: [0, -0.5, 1], shape: 'point' }, R: cane } : { R: { p: [0.2, 0.42, -0.5], shape: 'grip' }, cane: [-0.1, 0.05, -1] };
-      case 'cane-shake': return { R: { p: [0.3 + 0.05 * Math.sin(t * 40), 0.78, -0.2], shape: 'grip' }, cane: [0.2 * Math.sin(t * 40) - 0.2, 1, -0.2] };
       case null: return { R: cane };
       default: return {};
     }

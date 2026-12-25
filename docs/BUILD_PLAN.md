@@ -11,17 +11,13 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
   - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
     played it yet). `docs/PLAYTEST.md` is the host's page: `npm run share` or Render, what to tell
     friends, a 75-minute evening, what to ask. Neither way of hosting has been tried for real.
-  - Graphics: **on hold, by the owner's decision (2026-12-25). Do no graphics coding until they say so.**
-    They do not like the look of the graphics made in code. The new graphics will come from an
-    outside service of their choosing, and they will provide the API key.
-    - Still to ask: which service, whether it makes 3D models or pictures, a picture or two of the
-      style they love, and what they disliked about the clay look.
-    - Keys go in through the secure credential form, never in chat, code or this repository.
-    - Suggested first step: one character, for approval, before spending more credits. Models need a
-      format the game can load (GLB) and a skeleton for walking, ragdoll and gestures.
-    - The claymation sample (Nana, one cousin, the manor hall) is not being taken further. It is only
-      seen with `?look=clay`, the normal game is unchanged, and the other cousins were never started.
-      Code: `client/src/render/clay/`. Remove it if the owner asks.
+  - Graphics: **the new cast** (owner's go-ahead 2026-12-25: make it with Higgsfield and Hyper3D, rig it and
+    put it in the game). `docs/CAST.md` has the recipe, the ids and the costs. Seen with `?look=cast` until
+    the owner approves it for everyone; the normal look is unchanged. Nana is done; next the eight cousins,
+    one at a time, then heirlooms and rooms.
+    - The owner loved the drawing Nana was made from. They dislike graphics sculpted in code: the claymation
+      sample (`?look=clay`, `client/src/render/clay/`) goes no further. Remove it if they ask.
+    - Staying in the browser rather than moving to Godot: friends join from a link. The models would carry over.
 - The look book (maps, eight path-traced renders, gestures, four art directions, asset sources) is a
   private Claude artifact: https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict:
   a good base, with the graphics level-up to come later, so lightmap baking is paused
@@ -88,7 +84,7 @@ Done since 2026-11-11 (each with tests; see `git log`):
   Parlour, and The Golden Years (a cruise ship: a shove through the Lifeboat 4 gate sends a cousin
   overboard). Maps live in `shared/maps/*` (MapDef) and `client/src/render/maps/*`; every map must pass
   `tests/unit/maps.test.ts` (spawns, heirlooms, the dinner table, bot paths, a bots-only full match).
-- **Gestures and dances** (Z and X): eight gestures and six dances for cousins, nine for Nana, each a
+- **Gestures and dances** (Z and X): eight gestures and six dances for cousins, five and three for Nana (the owner wants few, each unique), each a
   spring-driven pose with props and a synthesised sound. Sweet ones she sees count as flattery; rude
   ones are logged; unseen rudeness aimed at her is "Behind Her Back" (replayed at the reading), seen up
   close is "The Cheek of It". Bots use them. `shared/emotes.ts`.

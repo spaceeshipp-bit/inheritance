@@ -153,29 +153,12 @@ export function emotePose(id: EmoteId, t: number, J: Joints, b: BodyPose): void 
       break;
     }
     // ── Grandma gestures ──
-    case 'cane-shake':
-      arms(-0.2, -0.5, 2.7, 0.15 + 0.3 * w(7, t));
-      b.leanX = -0.12;
-      b.bob = 0.02 * w(7, t);
-      break;
     case 'watching-you':
       // Two fingers to her eyes (the free hand), then the cane levelled at you.
       if (t < 1.0) arms(2.75, 0.3, 0.25, 0.08);
       else arms(-0.2, -0.5, 1.6 + 0.05 * w(3, t), 0);
       J.head.tx = -0.1;
       b.leanX = -0.12;
-      break;
-    case 'wag-finger':
-      arms(2.1, 0.1 + 0.3 * w(4.5, t), 0.25, 0.08);
-      J.head.tz = 0.12 * w(2.25, t);
-      b.leanX = -0.08;
-      break;
-    case 'clutch-pearls':
-      // The free hand at her pearls; the cane hand stays down (or the cane is in her face).
-      arms(2.0, 0.78, 0.35, 0.1);
-      b.leanX = 0.28;
-      J.head.tx = 0.25;
-      b.bob = 0.03;
       break;
     case 'blow-kiss':
       if (t < 0.7) arms(2.6, 0.35, 0.25, 0.08);
@@ -189,22 +172,18 @@ export function emotePose(id: EmoteId, t: number, J: Joints, b: BodyPose): void 
       J.head.tz = t < 0.8 ? 0.22 * w(0.9, t) : 0.1;
       J.head.tx = t < 0.8 ? 0 : -0.12;
       break;
-    case 'fake-faint':
-      if (t < 1.2) {
-        arms(2.9, 0.25, 0.3, 0.1);
-        b.leanX = 0.15 + 0.2 * (t / 1.2);
-        J.head.tx = 0.3;
-      } else if (t < 2.4) {
-        arms(2.2, -0.2, 0.4, 0.6);
-        b.leanX = 0.55;
-        b.bob = -0.22;
-        J.legL.tx = 0.5; J.legR.tx = -0.1;
-        J.head.tx = 0.5;
-      } else {
-        arms(-0.2, -0.5, 2.8, 0.15); // only joking, cane aloft
-        b.leanX = -0.05;
-        b.bob = 0.02 * w(3, t);
-      }
+    case 'slow-clap': {
+      // Together once a second, and a good long look in between.
+      const k = Math.abs(Math.sin(PI * t));
+      arms(1.45, 0.55 - 0.5 * (1 - k), 1.45, -0.55 + 0.5 * (1 - k));
+      b.leanX = 0.06;
+      J.head.tz = 0.12; J.head.tx = 0.1;
+      break;
+    }
+    case 'two-fingers':
+      arms(2.1 + 0.18 * w(2.5, t), 0.05, 0.25, 0.08);
+      b.leanX = -0.1;
+      J.head.tx = 0.12;
       break;
     // ── Grandma dances ──
     case 'charleston':
@@ -295,6 +274,7 @@ export interface RigParts { body: THREE.Object3D; head: THREE.Object3D; handL: T
 export class EmoteRig {
   private made = false;
   private censorHand!: THREE.Mesh;
+  private censorLeft!: THREE.Mesh;
   private censorBum!: THREE.Mesh;
   private tongue!: THREE.Mesh;
   private hanky!: THREE.Mesh;
@@ -314,6 +294,10 @@ export class EmoteRig {
     this.censorHand = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.2, 0.17), cm);
     this.censorHand.position.set(0, 0.02, 0);
     this.p.handR.add(this.censorHand);
+    this.censorLeft = this.censorHand.clone();
+    this.censorLeft.scale.setScalar(1.15);
+    this.censorLeft.position.y = -0.035;
+    this.p.handL.add(this.censorLeft);
     this.censorBum = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.1), cm);
     this.censorBum.position.set(0, -0.04, 0.16);
     this.p.body.add(this.censorBum);
@@ -349,7 +333,7 @@ export class EmoteRig {
       this.p.front.add(sp);
       this.hearts.push(sp);
     }
-    this.all = [this.censorHand, this.censorBum, this.tongue, this.hanky, ...this.tears, this.tape, this.wad, ...this.hearts];
+    this.all = [this.censorHand, this.censorLeft, this.censorBum, this.tongue, this.hanky, ...this.tears, this.tape, this.wad, ...this.hearts];
     for (const o of this.all) o.visible = false;
   }
 
@@ -368,6 +352,7 @@ export class EmoteRig {
     for (const o of this.all) o.visible = false;
     const on = (o: THREE.Object3D, v = true) => { o.visible = v; };
     if (id === 'the-bird') { on(this.censorHand); shuffleMosaic(); }
+    if (id === 'two-fingers') { on(this.censorLeft, t > 0.15); shuffleMosaic(); }
     if (id === 'moon') { on(this.censorBum, t > 0.25); shuffleMosaic(); }
     if (plain) return;
     if (id === 'raspberry') {

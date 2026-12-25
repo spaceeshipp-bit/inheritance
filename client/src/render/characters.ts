@@ -15,6 +15,8 @@ import { GravyClock, GravyCoat, dryness } from './gravy.js';
 import type { EmoteId } from '../../../shared/emotes.js';
 import { clay } from './clay/look.js';
 import { ClayPuppet, bandMaterial, type PuppetKind } from './clay/puppet.js';
+import { cast } from './cast/look.js';
+import { CastBody, castReady } from './cast/body.js';
 
 export type Degrade = 'none' | 'heavy' | 'shapes';
 
@@ -123,7 +125,9 @@ export class CharacterModel {
   private fade = 1;
   private fadeMats = new Map<THREE.Material, THREE.Material>();
   /** The claymation sample (?look=clay): a sculpted body for those who have one, hung on this skeleton. */
-  private puppet: ClayPuppet | null = null;
+  private puppet: ClayPuppet | CastBody | null = null;
+  /** How high the hips lie when flat out. */
+  private lieH = 0.24;
 
   constructor(look: CharLook) {
     this.look = look;
@@ -138,7 +142,8 @@ export class CharacterModel {
     this.tumbleG.position.y = this.hipH;
     this.yawG.scale.setScalar(this.scale);
     this.yawG.add(this.front);
-    if (puppet) this.buildClay(puppet); else this.build();
+    const modelled = g && cast() && castReady('nana');
+    if (modelled) this.buildCast(); else if (puppet) this.buildClay(puppet); else this.build();
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), blobMaterial());
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.012;
@@ -151,7 +156,7 @@ export class CharacterModel {
     this.joints.head.obj.add(this.halo);
     this.joints.head.obj.add(this.headTop);
     this.headTop.position.y = 0.55;
-    if (puppet) { this.halo.position.y = 0.76; this.headTop.position.y = 0.76; }
+    if (puppet || modelled) { this.halo.position.y = 0.76; this.headTop.position.y = 0.76; }
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o !== this.shadow) {
         o.userData.mat = o.material;
@@ -173,6 +178,23 @@ export class CharacterModel {
     this.leanG.add(o);
     this.joints[name] = { obj: o, rx: 0, rz: 0, vx: 0, vz: 0, tx: 0, tz: 0 };
     return o;
+  }
+
+  /** From the new cast: a modelled body on the same joints. */
+  private buildCast(): void {
+    const D = CastBody.dims('nana');
+    this.hipH = D.hip;
+    this.lieH = D.lie;
+    this.tumbleG.position.y = D.hip;
+    for (const s of [-1, 1]) {
+      this.joint(s < 0 ? 'legL' : 'legR', s * D.hipX, 0, 0);
+      this.joint(s < 0 ? 'armL' : 'armR', s * D.shoulder[0], D.shoulder[1], 0);
+    }
+    const p = (this.puppet = new CastBody('nana', this.leanG, this.joint('head', 0, D.neck, 0)));
+    this.hands = p.hands;
+    this.ashFeet = p.ash;
+    this.specs = p.specs;
+    this.mouthMesh = new THREE.Mesh(); // (its faces are drawn)
   }
 
   /** Sculpted instead of assembled: the same joints, hands and head, moved to suit. */
@@ -443,7 +465,7 @@ export class CharacterModel {
     this.tumbleG.quaternion.setFromAxisAngle(this.axis, this.theta);
     const lying = Math.abs(Math.sin(this.theta));
     const crouch = !ragdoll && (c.sneaking || c.plant > 0) ? 0.12 : 0;
-    this.tumbleG.position.y = this.hipH - crouch + (0.24 - this.hipH) * lying;
+    this.tumbleG.position.y = this.hipH - crouch + (this.lieH - this.hipH) * lying;
 
     // Gait and pose.
     const J = this.joints;
@@ -577,6 +599,7 @@ export class CharacterModel {
   dispose(): void {
     this.rig?.dispose();
     this.coat?.dispose();
+    if (this.puppet instanceof CastBody) this.puppet.dispose();
     this.root.removeFromParent();
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();

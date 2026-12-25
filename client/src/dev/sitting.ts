@@ -15,7 +15,7 @@ export const SITTINGS: Record<Key, Sitting> = {
   ambrose: { who: 'schemer', hair: null, bg: '#4a3a26', coat: '#7c1a1e', turn: 0.42 },
   hester: { who: 'nana', hair: null, bg: '#2e3b46', coat: '#2f5684', turn: -0.38, hide: /specs/ },
   cuthbert: { who: 'schemer', hair: null, bg: '#40301e', coat: '#8e2420', turn: -0.4 },
-  prudence: { who: 'nana', hair: '#6a6460', bg: '#34322e', coat: '#1d1a1c', turn: 0.3, emote: 'wag-finger', t: 0.05 },
+  prudence: { who: 'nana', hair: '#6a6460', bg: '#34322e', coat: '#1d1a1c', turn: 0.3, emote: 'watching-you', t: 0.05 },
   eric: { who: 'schemer', hair: '#6b3a1c', bg: '#36422f', coat: '#2c2f5c', turn: 0.35, mouth: 0.6 },
   heir: { who: 'schemer', hair: null, bg: '#4c5266', coat: '#e4dcec', turn: -0.25 },
   youngNana: { who: 'nana', hair: '#2a1712', bg: '#5a2430', coat: '#8a1f30', turn: 0.45, hide: /specs/, emote: 'blow-kiss', t: 0.05 },

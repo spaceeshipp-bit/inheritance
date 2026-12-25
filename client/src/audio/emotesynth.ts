@@ -6,7 +6,7 @@
 import { EMOTES, type EmoteSound } from '../../../shared/emotes.js';
 import { env, filter, noiseSrc, tone, type SynthCtx } from './synth.js';
 
-const SOUNDS = new Set<string>(Object.values(EMOTES).map((d) => d.sound));
+const SOUNDS = new Set<string>([...Object.values(EMOTES).map((d) => d.sound), 'gasp', 'thud']); // (the last two: Nana playing dead, and getting up)
 export function isEmoteSound(k: string): k is EmoteSound { return SOUNDS.has(k); }
 
 /** How often a dance re-plays its tune (s). */
@@ -213,17 +213,6 @@ export function emoteSynth(kind: EmoteSound, s: SynthCtx): number {
       }
       return 2.0;
     }
-    case 'oi': {
-      // OI!
-      const o = tone(s, 'sawtooth', 280, 210, t, 0.32);
-      const f1 = filter(ctx, 'bandpass', 750, 3);
-      const f2 = filter(ctx, 'bandpass', 2300, 4);
-      const e = env(ctx, t, 0.02, 0.5, 0.28);
-      o.connect(f1).connect(e);
-      o.connect(f2).connect(e);
-      e.connect(out);
-      return 0.4;
-    }
     case 'hmm': {
       const o = tone(s, 'sine', 170, 175, t, 0.8);
       o.frequency.setValueAtTime(170, t);
@@ -233,9 +222,10 @@ export function emoteSynth(kind: EmoteSound, s: SynthCtx): number {
       o.connect(e).connect(out);
       return 0.9;
     }
-    case 'tsk': {
-      for (let i = 0; i < 3; i++) click(s, t + i * 0.2, 3200, 0.35, 0.018);
-      return 0.65;
+    case 'clap': {
+      // Clap. ... Clap. ... Clap. (render/cast/poses.ts brings the hands together on each.)
+      for (let i = 1; i <= 3; i++) { clap(s, t + i, 0.5); click(s, t + i, 1800, 0.2, 0.02); }
+      return 3.4;
     }
     case 'shh': {
       // Shhhh: breath through the teeth, a short one and then a long one.

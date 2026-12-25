@@ -3,8 +3,9 @@
 // flattery if Nana clearly sees them aimed at her; rude ones (a raspberry, the
 // bird, a moon, measuring her for a coffin, dancing on her grave) are noted if
 // she catches you, and are the best thing in the replays when she doesn't.
-// Grandma has her own: shaking her cane, "I'm watching you", a fake faint, and
-// a promise made to one cousin at a time (Our Little Secret).
+// Grandma has five of her own, each with a job: a kiss blown, "I'm watching
+// you", a slow clap, a very rude one, and a promise made to one cousin at a
+// time (Our Little Secret).
 //
 // An emote plays until it ends, or until you move, act or fall over. The will
 // never moves on its own: what Nana makes of it is up to Nana.
@@ -16,7 +17,7 @@ export type EmoteId =
   // Cousin dances
   | 'will-jig' | 'tea-twirl' | 'gold-digger' | 'grave-stomp' | 'funeral-march' | 'hip-replacement'
   // Grandma gestures
-  | 'cane-shake' | 'watching-you' | 'wag-finger' | 'clutch-pearls' | 'blow-kiss' | 'fake-faint' | 'our-secret'
+  | 'watching-you' | 'blow-kiss' | 'slow-clap' | 'two-fingers' | 'our-secret'
   // Grandma dances
   | 'charleston' | 'the-twist' | 'still-alive';
 
@@ -24,7 +25,7 @@ export type EmoteId =
 export type EmoteSound =
   | 'aww' | 'sob' | 'raspberry' | 'nyah' | 'bleep' | 'tape' | 'kaching'
   | 'jig' | 'waltz' | 'shimmy' | 'stomp' | 'dirge' | 'creak'
-  | 'oi' | 'hmm' | 'tsk' | 'gasp' | 'kiss' | 'shh' | 'thud' | 'ragtime' | 'twist' | 'fanfare';
+  | 'hmm' | 'gasp' | 'kiss' | 'shh' | 'thud' | 'ragtime' | 'twist' | 'fanfare' | 'clap';
 
 export interface EmoteDef {
   id: EmoteId;
@@ -73,14 +74,12 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   'funeral-march': E({ id: 'funeral-march', name: 'Funeral March', kind: 'dance', who: 'cousin', secs: 8, tone: 'rude', sound: 'dirge', pop: '♩ ♩ ♩', does: 'rehearses a funeral march', did: 'rehearsed her funeral march', saw: 'rehearse her funeral', atYou: 'rehearses your funeral.' }),
   'hip-replacement': E({ id: 'hip-replacement', name: 'The Hip Replacement', kind: 'dance', who: 'cousin', secs: 8, tone: 'rude', sound: 'creak', pop: '*creak*', does: 'does the hip replacement', did: 'did the hip replacement', saw: 'do an impression of her hips', atYou: 'does an impression of your hips.' }),
   // ── Grandma gestures ──
-  'cane-shake': E({ id: 'cane-shake', name: 'Shake the Cane', kind: 'gesture', who: 'grandma', secs: 2.2, tone: 'show', sound: 'oi', pop: 'OI!', does: 'shakes her cane', did: 'shook her cane', saw: 'shake her cane', atYou: 'shakes her cane at you.' }),
   'watching-you': E({ id: 'watching-you', name: "I'm Watching You", kind: 'gesture', who: 'grandma', secs: 2.8, tone: 'show', sound: 'hmm', pop: "I'm watching you", does: 'points two fingers at her eyes, then at someone', did: 'said she was watching', saw: 'watch', atYou: 'is watching you.' }),
-  'wag-finger': E({ id: 'wag-finger', name: 'Wag a Finger', kind: 'gesture', who: 'grandma', secs: 2.2, tone: 'show', sound: 'tsk', pop: 'Tsk tsk tsk', does: 'wags a finger', did: 'wagged a finger', saw: 'wag a finger', atYou: 'wags a finger at you.' }),
-  'clutch-pearls': E({ id: 'clutch-pearls', name: 'Clutch Pearls', kind: 'gesture', who: 'grandma', secs: 2.4, tone: 'show', sound: 'gasp', pop: 'Well I never!', does: 'clutches her pearls', did: 'clutched her pearls', saw: 'clutch her pearls', atYou: 'clutches her pearls at you.' }),
   'blow-kiss': E({ id: 'blow-kiss', name: 'Blow a Kiss', kind: 'gesture', who: 'grandma', secs: 2.2, tone: 'show', sound: 'kiss', pop: 'Mwah!', does: 'blows a kiss', did: 'blew a kiss', saw: 'blow a kiss', atYou: 'blows you a kiss.' }),
-  'fake-faint': E({ id: 'fake-faint', name: 'Fake Faint', kind: 'gesture', who: 'grandma', secs: 3.6, tone: 'show', sound: 'thud', pop: 'Oh! My heart...', does: 'clutches her heart and staggers (she is fine)', did: 'pretended to faint', saw: 'faint', atYou: 'clutches her heart at you... and is fine.' }),
   /** Aimed at a cousin close by, it is a promise (SECRET, shared/constants.ts): they alone hear the words. */
   'our-secret': E({ id: 'our-secret', name: 'Our Little Secret', kind: 'gesture', who: 'grandma', secs: 2.6, tone: 'show', sound: 'shh', pop: 'Shh...', does: 'puts a finger to her lips and whispers something', did: 'whispered something', saw: 'whisper', atYou: 'puts a finger to her lips at you. She is too far off to hear.' }),
+  'slow-clap': E({ id: 'slow-clap', name: 'Slow Clap', kind: 'gesture', who: 'grandma', secs: 3.6, tone: 'show', sound: 'clap', pop: 'Bravo.', does: 'claps, very slowly', did: 'gave a slow clap', saw: 'clap', atYou: 'claps at you. Slowly. It is not a compliment.' }),
+  'two-fingers': E({ id: 'two-fingers', name: 'Two Fingers', kind: 'gesture', who: 'grandma', secs: 2.4, tone: 'show', censored: true, sound: 'bleep', pop: '[CENSORED]', does: 'makes a gesture she learned in the war', did: 'made a gesture she learned in the war', saw: 'make a very rude gesture', atYou: 'makes a gesture at you that she learned in the war.' }),
   // ── Grandma dances ──
   charleston: E({ id: 'charleston', name: 'The Charleston', kind: 'dance', who: 'grandma', secs: 8, tone: 'show', sound: 'ragtime', pop: '♪ ♫', does: 'does the Charleston', did: 'did the Charleston', saw: 'dance', atYou: 'does the Charleston at you.' }),
   'the-twist': E({ id: 'the-twist', name: 'The Twist', kind: 'dance', who: 'grandma', secs: 8, tone: 'show', sound: 'twist', pop: '♫', does: 'does the Twist', did: 'did the Twist', saw: 'dance', atYou: 'does the Twist at you.' }),

@@ -1512,7 +1512,7 @@ export class GrandmaBot implements Bot {
     this.gravied.add(c.rideLog);
     this.suspect(c.id, BOTS.grandma.gravySuspicion);
     this.attend(c.body.pos, 2);
-    if (this.drng() < 0.5) this.later(0.4 + this.drng() * 0.4, () => m.handleEmote(this.id, 'clutch-pearls'));
+    if (this.drng() < 0.5) this.later(0.4 + this.drng() * 0.4, () => m.handleEmote(this.id, 'slow-clap'));
     if (this.drng() < BOTS.grandma.tutGravy) this.later(1.2 + this.drng() * 0.8, () => this.tut(c.id, 'fair'));
   }
 
@@ -1584,7 +1584,7 @@ export class GrandmaBot implements Bot {
         if (def.tone === 'rude') {
           this.suspect(by, ev.at === this.id ? 1.5 : 0.5);
           this.later(0.4 + rnd() * 0.4, () => {
-            if (rnd() < 0.5) m.handleEmote(this.id, rnd() < 0.5 ? 'clutch-pearls' : 'wag-finger');
+            if (rnd() < 0.5) m.handleEmote(this.id, rnd() < 0.5 ? 'two-fingers' : 'watching-you');
             else m.handleQuick(this.id, 3); // "I saw that!"
           });
           if (ev.at === this.id && rnd() < BOTS.grandma.tutSeen * 0.6) this.later(1.4 + rnd(), () => this.tut(by, 'fair'));
@@ -1609,7 +1609,7 @@ export class GrandmaBot implements Bot {
           this.suspect(by, 3);
           this.naughty = { id: by, until: m.time + 6 };
           m.handleQuick(this.id, 3); // "I saw that!"
-          if (rnd() < 0.4) this.later(0.3, () => m.handleEmote(this.id, rnd() < 0.5 ? 'cane-shake' : 'watching-you'));
+          if (rnd() < 0.4) this.later(0.3, () => m.handleEmote(this.id, rnd() < 0.5 ? 'slow-clap' : 'watching-you'));
           if (rnd() < BOTS.grandma.tutSeen) this.later(0.6 + rnd() * 0.8, () => this.tut(by, 'strong'));
         } else if (ev.pos && dist(ev.pos, g.body.pos) <= SENSES.mumble) {
           // An "oof" somewhere: turn to look, and eye whoever is standing over the victim.
@@ -1789,7 +1789,7 @@ export class GrandmaBot implements Bot {
       if (m.time >= this.riseAt) {
         this.riseAt = Infinity;
         m.handleGrandma(this.id, { a: 'play-dead', on: false });
-        this.later(0.5, () => m.handleEmote(this.id, 'cane-shake'));
+        this.later(0.5, () => m.handleEmote(this.id, 'two-fingers'));
       } else {
         this.lookYaw = wrapAngle(this.lookYaw + dt * 0.7);
         inp.yaw = this.lookYaw;
