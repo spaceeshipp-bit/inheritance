@@ -26,7 +26,7 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
 | Typecheck | `npm run typecheck` | passes |
 | Unit and rule tests | `npm test` | 623 pass in 56 files |
 | Build | `npm run build` | passes |
-| E2E | `npm run e2e` | dumbwaiter 19/19 on its own; the full run of all 9 suites on the merged game was still going when this was written |
+| E2E | `npm run e2e` | all 9 suites pass (match 81, voice 65, invite 58, controls 59, dumbwaiter 19, fullmatch 17, turn 16, reconnect 16, lobby-voice) |
 | CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |
 
 Done since 2026-12-22:
@@ -69,7 +69,7 @@ otherwise idle machine: software WebGL makes them sensitive to load.
 | Typecheck | `npm run typecheck` | passes |
 | Unit and rule tests | `npm test` | 390 pass in 45 files (rules, perception and secrecy, will, inputs and prediction, netcode limits, bots, HUD logic, metrics, replays, reasons, Dinner, maps, emotes, lightmaps, the review fixes, a real server) |
 | Build | `npm run build` | passes |
-| E2E | `npm run e2e` | see "Last e2e run" below (re-run pending on an idle machine) |
+| E2E | `npm run e2e` | all 9 suites pass (match 81, voice 65, invite 58, controls 59, dumbwaiter 19, fullmatch 17, turn 16, reconnect 16, lobby-voice) |
 | CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |
 
 Done since 2026-11-11 (each with tests; see `git log`):
@@ -104,7 +104,7 @@ other browser work failed for that reason alone.
 | Typecheck | `npm run typecheck` | passes |
 | Unit and rule tests | `npm test` | 264 pass in 30 files (rules, perception and secrecy, will, inputs and prediction, netcode limits, bots, HUD logic, metrics, replays, reasons, Dinner, a real server) |
 | Build | `npm run build` | passes; game code 202 kB (72 kB gzipped), three.js its own 497 kB chunk |
-| E2E | `npm run e2e` | see "Last e2e run" below |
+| E2E | `npm run e2e` | all 9 suites pass (match 81, voice 65, invite 58, controls 59, dumbwaiter 19, fullmatch 17, turn 16, reconnect 16, lobby-voice) |
 | CI | GitHub Actions | typecheck, build and unit tests green on every push; e2e on pull requests and on demand |
 
 Done since the handoff (each with tests; see `git log` and `docs/reviews/2026-11-11.md`):
