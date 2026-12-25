@@ -4,13 +4,13 @@ Read this first, then `docs/ARCHITECTURE.md` (the build spec) and `docs/GDD.md` 
 This file says where the build stands, what is left, in what order, and the bar each
 piece has to clear. Update the "Status" section as you go; it is the project's memory.
 
-## Resume here (2026-12-22)
+## Resume here (2026-12-25)
 
-- Everything is on `main`: the November work plus the reliability, controls, voice relay and story
-  work listed under Status.
-- Paused on 2026-12-22 at the owner's request. Next, when they are back: the graphics and testing.
+- Everything is on `main`, now with hosting, invitations and the manor's dumbwaiter (Status, below).
+- Next, when the owner is ready:
   - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
-    played it yet).
+    played it yet). `docs/PLAYTEST.md` is the host's page: `npm run share` or Render, what to tell
+    friends, a 75-minute evening, what to ask. Neither way of hosting has been tried for real.
   - Graphics: proposed, not yet approved: the claymation, doll's-house look of the concept frames in
     the owner's Higgsfield library, starting with one finished sample in the game (Nana, one cousin,
     the manor hall) for the owner to approve before anything else changes. Ask which look they want first.
@@ -19,17 +19,31 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
   a good base, with the graphics level-up to come later, so lightmap baking is paused
   (`tools/render/` has the pipeline; `client/public/lightmaps/index.json` lists no bakes yet).
 
-## Status (2026-12-22)
+## Status (2026-12-25)
 
 | Check | Command | Result |
 | --- | --- | --- |
 | Typecheck | `npm run typecheck` | passes |
-| Unit and rule tests | `npm test` | 508 pass in 52 files |
+| Unit and rule tests | `npm test` | 623 pass in 56 files |
 | Build | `npm run build` | passes |
-| E2E | `npm run e2e` | all 7 suites pass, twice running (match 81, fullmatch 17, turn 16, controls 59, reconnect 16, voice 65, lobby-voice) |
+| E2E | `npm run e2e` | dumbwaiter 19/19 on its own; the full run of all 9 suites on the merged game was still going when this was written |
 | CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |
 
-Done since the 2026-11-23 save point:
+Done since 2026-12-22:
+
+- **The dumbwaiter** (the manor): shove a cousin into a hatch and they ride down in the dark and come
+  out in the scullery covered in gravy (section 5a; dumbwaiter.test.ts, e2e `dumbwaiter`).
+- **Invitations:** a friend who opens a link gets a card, not the title screen; no name stays in the
+  address bar; the lobby says who arrived and whether the link reaches beyond this computer
+  (`client/src/invite.ts`, e2e `invite`). A host who reloads gets the room back.
+- **Hosting:** `render.yaml`, `npm run share` (a Cloudflare quick tunnel), a clean stop that tells
+  players, compressed files, and compressed snapshots (a full room sends about 50 kB/s, was 630;
+  `scripts/measure-server.mjs`).
+
+Known and left: a link to a room that has closed opens a new empty room under that code (the lobby
+says so); Nana does not hear the live voice of somebody inside the dumbwaiter (typed lines reach her).
+
+Done from the 2026-11-23 save point to 2026-12-22:
 
 - **Bots and paths:** a body touching furniture had no line of sight, so its path went straight through
   walls; one manor waypoint was inside a pedestal and two were cut off. Fixed in `server/nav.ts` and
@@ -337,6 +351,10 @@ The best three are marked ★ and are next once the core work above is done.
   it is all going to them; everybody else sees the whisper, never the words. *For once the lie goes the
   other way: she can buy a quiet afternoon or paint a target on a back, and only the front page reveals
   how many sole heirs she made* (secret.test.ts).
+- **Room Service** (new, 2026-12-25): the manor's own way to dispose of a relative. A cousin knocked
+  into a hatch (hall or dining room) rides five seconds in the dark, able only to ring the bell, and is
+  tipped out in the scullery dripping gravy for 25 s, leaving brown footprints. *Nana never sees the
+  shove, only the gravy: the victim looks guilty, and the truth waits for the reading.*
 
 ## Definition of done for the first playable
 
