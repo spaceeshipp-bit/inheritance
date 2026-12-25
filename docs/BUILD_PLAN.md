@@ -6,6 +6,41 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
 
 ## Resume here (2026-12-25)
 
+**Paused by the owner on 2026-12-25, in the middle of the new graphics.** Everything is committed; nothing is running.
+To pick it up:
+
+1. `npm install`, then `npm run typecheck && npm test && npm run build` (633 tests passed at the pause).
+2. See where it stands: `npm run dev`, then open the address it gives with `?look=cast` added. Or watch
+   `art/gameplay-2026-12-25.mp4`. `art/README.md` lists the originals.
+3. **Next job: the schemer (green, briefcase) in the game.** His light model and movements are made and waiting in
+   `art/cousins/`; the owner has seen the model.
+   a. Faces: photograph his head straight on, unlit, have Higgsfield change only the expression (the seven in `FACES`,
+      `cast/poses.ts`), and put them on one sheet like `nana-faces.webp` (`docs/CAST.md`, step 5).
+   b. Move `schemer.glb`, `schemer-moves.bin` and the faces to `client/src/render/cast/` and load them in `loadCast`.
+   c. `cast/body.ts`: a second `CastKind` with its own `DEFS`, no cane or glasses. `STRIDE` is Nana's own (his walk
+      goes 1.94 model units a round, his run 4.02, backwards 5.13); add `run` and `sneak` to the mix, which has only
+      `stand`, `walk`, `back` and dances today; `pose()` always calls `nanaPose`, so let each kind have its own.
+   d. `cast/poses.ts`: a `cousinPose` for all eight cousins: the eight gestures and six dances in `shared/emotes.ts`,
+      and holding, throwing, planting, shoving.
+   e. `characters.ts`: `modelled` and `buildCast` know only Nana. His band and sash carry his colour and pattern in
+      play today, and his briefcase is on his back and can be stolen: keep both readable.
+   f. Secrecy (`docs/SECRECY.md`): where Grandma is only shown a shape, all cousins must still share one outline.
+   g. Check the low graphics setting, falls, gravy, ash, the reading, and the other maps. Then film the same scene
+      again to compare: `npx tsx tests/e2e/gamefilm.ts <folder> --from 0 --to 30` (split it with `--from`/`--to` and
+      run four at once; the takes match), join with ffmpeg at 24 frames a second, and show the owner.
+4. Then the other seven the same way, one at a time. Only their fronts are drawn (`art/cousins/`); each needs a back
+   and a side first. The weeper's round glasses were left out on purpose and need drawing alone, like Nana's.
+5. Then the heirlooms, the cat and the lamp, the other rooms of the manor, and the other three maps.
+
+Known flaws in the new look: the camera comes too close behind you with your back to a wall (seen in the teapot
+throw); slight patches under Nana's arms; gravy barely covers her hair; how fast it runs on a real graphics card is
+unknown (the hall was about 2 million triangles a frame at high; `?gfx=low` turns the staging off).
+
+The owner's wishes: the game itself should look like `art/concept/`; natural movement; exactly five gestures for
+Nana; graphics made with Higgsfield and Hyper3D, not sculpted in code; show pictures or film of the real game.
+Both accounts are shared with the owner's other projects: report only what this game spends. Hyper3D is used through
+its command line (`npm install --global @hyper3d/cli`, and the owner approves the sign-in); never keep a key here.
+
 - Everything is on `main`, now with hosting, invitations and the manor's dumbwaiter (Status, below).
 - Next, when the owner is ready:
   - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
@@ -29,7 +64,7 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
 | Check | Command | Result |
 | --- | --- | --- |
 | Typecheck | `npm run typecheck` | passes |
-| Unit and rule tests | `npm test` | 623 pass in 56 files |
+| Unit and rule tests | `npm test` | 633 pass in 59 files |
 | Build | `npm run build` | passes |
 | E2E | `npm run e2e` | all 9 suites pass (match 81, voice 65, invite 58, controls 59, dumbwaiter 19, fullmatch 17, turn 16, reconnect 16, lobby-voice) |
 | CI | GitHub Actions | typecheck, build and unit tests on every push; e2e on pull requests and on demand |

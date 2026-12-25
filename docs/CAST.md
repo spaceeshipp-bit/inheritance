@@ -40,6 +40,7 @@ gardener with a bone in her pocket (teal, trowel), fake weeper (pink, scarf). St
 Higgsfield account: schemer `32a4ff41`, socialite `5299b9f5`, rocker `8d5aac2d`, widow `1dd6ab94`, champion
 `79b0e8d0`, jogger `6678b401`, gardener `5f099284`, weeper `66cfd7fc`. The schemer is modelled, rigged and has his moves
 (`bake-cast.ts --tris 16000 --colour 2048 --detail 1024`); next he needs faces, poses and a place in `body.ts`.
+The drawings, his light model and his moves are in `art/cousins/`; the steps are at the top of `docs/BUILD_PLAN.md`.
 
 ## The front hall
 
