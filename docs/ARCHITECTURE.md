@@ -123,7 +123,7 @@ Imports between folders use relative paths with `.js` extensions
 ## Client
 
 - **Screens:** title (name + room code or "create room"), lobby (players, willing-Grandma toggle, host
-  options and Start, mic test meter), match, results. URL `?room=CODE&name=NAME` pre-fills and auto-joins.
+  options and Start, mic test meter), match, results. A link with `?room=CODE` opens an invitation (`client/src/invite.ts`); `&name=NAME` as well joins at once. The address bar never keeps a name.
 - **Cameras:** cousins get a third-person orbit camera (pointer lock). **Grandma gets first person** with a
   field of view matching her cone, so she cannot see behind her.
 - **Grandma's view:** what she sees follows `visionBand()`: sharp ≤ 2 m; soft blur 2–6 m; heavy blur
