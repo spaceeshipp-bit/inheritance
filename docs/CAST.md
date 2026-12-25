@@ -43,7 +43,7 @@ graphics setting that stage is off and only the furniture and materials show.
    each material flat, evenly lit and repeating; the ancestors four to a sheet, edge to edge.
 2. **Model** (Hyper3D `generate --tier Gen-2.5-High --mesh-mode Raw --format glb`) with a low `--quality`, so that
    it comes light and its fine carving goes into the pictures: baluster 1200, pedestal, newel and column 4000, frame
-   and table 5000, door and clock 6000, chair 8000. (Made heavy and thinned out here, they stop at about 20,000.)
+   and table 5000, door 6000, chair 8000; the clock 60000, thinned. (Made heavy and thinned out here, they stop at about 20,000.)
 3. **Lighten:** `npx tsx scripts/bake-cast.ts in.glb client/src/render/cast/hall/<name>.glb --tris 9000 --colour 1024
    --detail 1024` (the baluster 512 and 512), and `npx tsx scripts/bake-pictures.ts <folder of originals>
    client/src/render/cast/hall` for the materials and portraits.
@@ -58,7 +58,7 @@ graphics setting that stage is off and only the furniture and materials show.
 | Cane | `3c84e1fb-b093-4f38-8336-0a59b8ee0ba0` |
 | Hall: baluster | `73ca2fd1-5249-4253-8160-7d0e2061f3ee` |
 | Hall: chair | `60215874-29e9-4b07-b482-c8dccb7cabe7` |
-| Hall: clock | `ffee566d-8d3a-4b25-a7a7-b88d775e703c` |
+| Hall: clock (heavy: the light one lost its numerals) | `dd993fbb-46ec-4e79-8dbd-db5a2c8d0bd9` |
 | Hall: column | `d7baaf56-ee28-4d2f-bec7-9ea965fe1021` |
 | Hall: door | `6dc66254-b3df-47b1-b220-a33d7d82f67d` |
 | Hall: frame | `90e14d82-1056-4783-9afc-48786bb2917d` |
