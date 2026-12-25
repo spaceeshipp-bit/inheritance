@@ -1558,7 +1558,7 @@ export function buildManor(def: MapDef): MapView {
     const f = depth + 0.05;
     for (const s of [-1, 1]) {
       bx(d, s * (H + 0.02) - 0.02, y0, f, s * (H + 0.02) + 0.02, y1 + 0.04, f + 0.018, M.brass);
-      for (const x of [-0.022, 0.022]) bx(d, s * ((H + 0.04 + w) / 2) + x - 0.009, y0 + 0.1, f, s * ((H + 0.04 + w) / 2) + x + 0.009, y1 - 0.02, f + 0.012, M.darkWood);
+      if (w - H > 0.1) for (const x of [-0.022, 0.022]) bx(d, s * ((H + 0.04 + w) / 2) + x - 0.009, y0 + 0.1, f, s * ((H + 0.04 + w) / 2) + x + 0.009, y1 - 0.02, f + 0.012, M.darkWood);
     }
     bx(d, -H - 0.04, y1, f, H + 0.04, y1 + 0.04, f + 0.018, M.brass);
     bx(g, -w - 0.05, 2.46, 0, w + 0.05, 2.52, f + 0.06, wood);

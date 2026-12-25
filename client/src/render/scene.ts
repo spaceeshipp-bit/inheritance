@@ -232,6 +232,8 @@ export class GameRenderer {
     if (b?.label) this.knockAt.set(b.label, time);
   }
 
+  /** The hatch somebody went in by (the floor in front of it): where they are, for eyes and ears, until they come out. */
+  hatchAt(label: string): Vec3 | null { return this.map.dumbwaiter?.waitingAt(label) ?? null; }
   /** The dumbwaiter's bell, rung from inside. */
   ringBell(time: number): void { this.map.dumbwaiter?.ring(time); }
   /** Ding: the dumbwaiter tips somebody out in the scullery. */
@@ -453,7 +455,7 @@ export class GameRenderer {
       this.vision.render(this.scene, this.rig.camera, vp, dt);
     } else {
       // Going down in the dumbwaiter: the camera stays at the hatch, watching its doors (behind the HUD's dark).
-      const pos = (self?.riding && this.map.dumbwaiter?.waitingAt(self.riding)) || (self?.pos ?? this.map.idle.center);
+      const pos = (self?.riding && this.hatchAt(self.riding)) || (self?.pos ?? this.map.idle.center);
       this.rig.updateCousin(pos, f.yaw, f.pitch, dt, this.map.blockers);
       this.candle.position.copy(this.rig.camera.position);
       this.scene.fog = stormy && !lit ? this.cousinDarkFog : null;

@@ -227,7 +227,7 @@ export class GravyCoat {
     this.m.roughness = 0.16 + 0.8 * Math.min(1, k * 1.6);
     shine(this.m, SHEEN * Math.max(0, 1 - k * 1.8));
     // Flaking off, for the last of it.
-    this.m.alphaTest = clamp((k - 0.62) / 0.38, 0, 0.99);
+    this.m.alphaTest = clamp((k - 0.78) / 0.22, 0, 0.99);
   }
 
   /** The shapes are everybody's (left alone); the materials are this coat's. */

@@ -103,7 +103,7 @@ const GRAVY_POSES: Pose[] = shot === 'scullery'
     { id: 'clem', role: 'cousin', at: { x: 0.6, y: 0, z: 3.4 }, face: { x: 1.9, y: 0, z: 2.6 }, emote: 'raspberry', t: 0.8 },
   ];
 /** How long since each of them came down (s): fresh, and nearly dry. */
-const GRAVY_AGE: Record<string, number> = { agatha: 1, barnaby: 21, dudley: 0.5 };
+const GRAVY_AGE: Record<string, number> = { agatha: 1, barnaby: 20, dudley: 0.5 };
 // 'bake': the map alone (for baking its lightmap); no family, no props.
 const POSES: Pose[] = shot === 'hatch' ? HATCH_POSES : GRAVY ? GRAVY_POSES : shot.startsWith('hatch') ? [] : shot === 'dinner' || shot === 'bake' ? [] : shot === 'dead' && mapId === 'manor' ? DEAD_POSES : mapId === 'manor' ? MANOR_POSES : GENERIC_POSES;
 const models: CharacterModel[] = [];
@@ -125,7 +125,8 @@ POSES.forEach((p, i) => {
   });
   // Let the springs settle into the pose over a second.
   const T = p.t ?? 1;
-  if (GRAVY && p.id in GRAVY_AGE) m.update(snap(0), GRAVY_AGE[p.id], { degrade: 'none', itemOnBody: true, mouth: 0, holding: false });
+  // (The clock starts at the first sight of it, then runs.)
+  if (GRAVY && p.id in GRAVY_AGE) for (const dt of [0.01, GRAVY_AGE[p.id]]) m.update(snap(0), dt, { degrade: 'none', itemOnBody: true, mouth: 0, holding: false });
   for (let k = 0; k < 90; k++) m.update(snap(Math.max(0, T - (90 - k) / 60)), 1 / 60, { degrade: 'none', itemOnBody: true, mouth: 0, holding: false });
   models.push(m);
 });
