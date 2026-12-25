@@ -32,6 +32,15 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
    "emote=blow-kiss&t=0.6" …`, `tests/e2e/castfilm.ts` for a film, `tests/e2e/gamefilm.ts` for a film of a whole
    real match (one frame at a time, so it is smooth even without a graphics card), `tests/e2e/clayshots.ts --look cast` in the house.
 
+## The eight cousins (approved 2026-12-25)
+
+All adults: grinning schemer (green, briefcase), smug socialite (red, phone), ageing rocker (purple, jacket),
+professional widow (orange, rings), gentle ex-champion (yellow, trophy), jogger with a moustache (blue, sneakers),
+gardener with a bone in her pocket (teal, trowel), fake weeper (pink, scarf). Standing drawings, in the owner's
+Higgsfield account: schemer `32a4ff41`, socialite `5299b9f5`, rocker `8d5aac2d`, widow `1dd6ab94`, champion
+`79b0e8d0`, jogger `6678b401`, gardener `5f099284`, weeper `66cfd7fc`. The schemer is modelled, rigged and has his moves
+(`bake-cast.ts --tris 16000 --colour 2048 --detail 1024`); next he needs faces, poses and a place in `body.ts`.
+
 ## The front hall
 
 `hall.ts` (class `CastHall`) and `hall/`. The furniture stands exactly where the plain house has it, so nothing about
@@ -57,6 +66,7 @@ graphics setting that stage is off and only the furniture and materials show.
 | Nana | `a5823ed8-8531-4cdc-9adb-bd07803dcd98`, rigged `6f8a89f4-74db-4214-9db8-c13f42740c4b` |
 | Glasses | `2f09f00f-27ec-493d-8e31-6c6932e1a856` |
 | Cane | `3c84e1fb-b093-4f38-8336-0a59b8ee0ba0` |
+| The schemer (green; not in the game yet) | `649a375e-2eb8-4e64-8cda-fd6ce1bad6c4`, rigged `e3064fbd-8954-458f-a87f-0135da86751e`; moves asked for: 025 121 029 188 259 010 027 075 140 062 |
 | Hall: baluster | `73ca2fd1-5249-4253-8160-7d0e2061f3ee` |
 | Hall: chair | `60215874-29e9-4b07-b482-c8dccb7cabe7` |
 | Hall: clock (heavy: the light one lost its numerals) | `dd993fbb-46ec-4e79-8dbd-db5a2c8d0bd9` |
