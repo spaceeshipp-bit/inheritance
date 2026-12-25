@@ -407,7 +407,7 @@ describe('render.yaml', () => {
   });
 
   it('pins Node, sends playtest records to the log and names an address header the server accepts', () => {
-    expect(envVar('NODE_VERSION')).toMatch(/^2[2-9]\.\d+\.\d+$/);
+    expect(envVar('NODE_VERSION')).toMatch(/^"2[2-9]"$/);
     expect(envVar('INHERITANCE_HOST')).toBe('0.0.0.0');
     expect(metricsTarget(envVar('INHERITANCE_METRICS'))).toEqual({ kind: 'log' });
     expect(clientAddressHeader(envVar('CLIENT_ADDRESS_HEADER'))).toBe('cf-connecting-ip');

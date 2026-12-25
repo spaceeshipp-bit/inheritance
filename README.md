@@ -86,8 +86,9 @@ keep trying and, once it is back, put them in a fresh lobby under the same room 
 matches live in memory, so a match in progress does not survive a restart.
 
 `node scripts/measure-server.mjs` (Linux) measures what the server needs: one room of 8 busy players
-took about 6% of one 2.1 GHz server core and 100 to 120 MB of memory, and sent about 640 kB a second
-to the eight of them together.
+took 7 to 9% of one 2.1 GHz server core and 100 to 120 MB of memory, and sent about 50 kB a second to
+the eight of them together (630 before compression; `INHERITANCE_WS_COMPRESS=0` trades it back for a
+little processor time).
 
 Voice connects players directly (WebRTC, with a public STUN server). It works for most home networks;
 players behind strict firewalls may not hear each other, and players learn each other's public IP

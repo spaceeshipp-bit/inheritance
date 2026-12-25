@@ -2641,8 +2641,27 @@ export function buildManor(def: MapDef): MapView {
     windowAt(20.3, -0.9, 'W', 0.9, 1.25, 2.4, undefined, M.cream, M.cream);
     const mg = byLabel('Mangle');
     const mm = grp(mg.min.x, 0, (mg.min.z + mg.max.z) / 2, 'W', true);
-    for (const s of [-1, 1]) bx(mm, s * 0.42 - 0.04, 0, 0.1, s * 0.42 + 0.04, 1.2, 0.7, M.iron);
-    for (const y of [0.85, 1.0]) cyl(mm, 0, y, 0.4, 0.07, 0.07, 0.8, mat('#d8cfb8'), 10).rotation.z = Math.PI / 2;
+    // Cast-iron ends, painted green a long time ago: splayed legs, a rail, a crosspiece; then the pressure screw and a drip tray.
+    const castIron = mat('#2f5a48', { rough: 0.55, metal: 0.25 });
+    for (const s of [-1, 1]) {
+      const x0 = s * 0.42 - 0.03, x1 = s * 0.42 + 0.03;
+      for (const f of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.82, 0.07), castIron);
+        leg.position.set(s * 0.42, 0.39, 0.4 + f * 0.17);
+        leg.rotation.x = -f * 0.22;
+        mm.add(leg);
+        bx(mm, x0 - 0.01, 0, 0.4 + f * 0.26 - 0.07, x1 + 0.01, 0.05, 0.4 + f * 0.26 + 0.07, castIron);
+        bx(mm, x0, 0.76, 0.4 + f * 0.12 - 0.03, x1, 1.14, 0.4 + f * 0.12 + 0.03, castIron);
+      }
+      bx(mm, x0, 0.3, 0.2, x1, 0.35, 0.6, castIron);
+      bx(mm, x0, 0.74, 0.22, x1, 0.8, 0.58, castIron);
+      bx(mm, x0, 1.12, 0.24, x1, 1.18, 0.56, castIron);
+    }
+    bx(mm, -0.4, 1.12, 0.36, 0.4, 1.16, 0.44, castIron);
+    cyl(mm, 0, 1.08, 0.4, 0.02, 0.02, 0.18, M.brass, 8);
+    bx(mm, -0.09, 1.24, 0.385, 0.09, 1.27, 0.415, M.brass);
+    bx(mm, -0.38, 0.68, 0.2, 0.38, 0.71, 0.62, M.oak);
+    for (const y of [0.87, 1.01]) cyl(mm, 0, y - 0.4, 0.4, 0.07, 0.07, 0.8, mat('#d8cfb8'), 10).rotation.z = Math.PI / 2;
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.03, 6, 18), M.iron);
     wheel.position.set(0.5, 0.95, 0.4);
     wheel.rotation.y = Math.PI / 2;
