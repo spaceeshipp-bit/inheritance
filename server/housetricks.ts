@@ -1,5 +1,5 @@
 // What a house offers a cousin with a plan: somewhere to shove a relative (an
-// open coffin, the gap in the ship's rail, Grandpa's ashes), a cat to throw at
+// open coffin, a dumbwaiter, the gap in the ship's rail, Grandpa's ashes), a cat to throw at
 // an heirloom, and a tannoy to say something on. Geometry and lines only; when
 // a bot does any of it is CousinBot's business (server/bots.ts), and it does it
 // through the same inputs as anybody else.
@@ -15,7 +15,7 @@ import type { Char, Match, Prop } from './match.js';
 import { freePoint } from './nav.js';
 
 export interface Hazard {
-  kind: 'coffin' | 'rail' | 'ash';
+  kind: 'coffin' | 'hatch' | 'rail' | 'ash';
   /** Where a body has to end up, on the floor plan. */
   at: Rect;
   /** The height of the floor it is on. */
@@ -23,7 +23,7 @@ export interface Hazard {
 }
 
 /** From how far a shoved body can be counted on to get there (it slides about 5 m on open floor; the rail only has to be reached, not hit square). */
-const SLIDE: Record<Hazard['kind'], number> = { coffin: 3.4, ash: 3.4, rail: 4.7 };
+const SLIDE: Record<Hazard['kind'], number> = { coffin: 3.4, hatch: 4.6, ash: 3.4, rail: 4.7 };
 /** Where to stand to shove somebody: this far behind them. */
 const BEHIND = 1.05;
 
@@ -34,6 +34,13 @@ export function hazardsOf(m: Match): Hazard[] {
     const b = m.mapDef.boxes.find((x) => x.label === cf.label);
     if (b) out.push({ kind: 'coffin', at: { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }, y: 0 });
   }
+  // One passenger at a time, and everybody has just seen the doors shut.
+  if (!dumbwaiterBusy(m)) {
+    for (const hatch of m.mapDef.dumbwaiter?.hatches ?? []) {
+      const b = m.mapDef.boxes.find((x) => x.label === hatch.label);
+      if (b) out.push({ kind: 'hatch', at: { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z }, y: 0 });
+    }
+  }
   for (const g of m.mapDef.railGaps ?? []) out.push({ kind: 'rail', at: g, y: 0 });
   for (const a of m.ashPiles) {
     const r = ASH.pileRadius * 0.5;
@@ -41,6 +48,12 @@ export function hazardsOf(m: Match): Hazard[] {
   }
   return out;
 }
+
+/** Shut in a coffin or the dumbwaiter: nobody can touch them, and they can touch nobody. */
+export const shutIn = (c: Char): boolean => !!(c.buriedIn || c.riding);
+
+/** Is somebody going down in the dumbwaiter (so its doors are shut)? */
+export const dumbwaiterBusy = (m: Match): boolean => [...m.chars.values()].some((c) => c.riding);
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const mid = (a: number, b: number): number => (a + b) / 2;
@@ -65,9 +78,55 @@ export function lineUp(h: Hazard, p: Vec3): { aim: Vec3; stand: Vec3 } | null {
   const stand = freePoint(want);
   if (flatDist(stand, want) > 0.25) return null;
   // Knee-high things stop a sliding body, so look along the floor, short of the thing itself.
-  const short = Math.max(0, d - (h.kind === 'coffin' ? 0.9 : h.kind === 'rail' ? 0.8 : 0.3));
-  if (!lineOfSight({ x: p.x, y: p.y + 0.35, z: p.z }, { x: p.x + ux * short, y: p.y + 0.35, z: p.z + uz * short })) return null;
+  const short = Math.max(0, d - (h.kind === 'coffin' || h.kind === 'hatch' ? 0.9 : h.kind === 'rail' ? 0.8 : 0.3));
+  if (!wayClear(h, p, ux, uz, short)) return null;
   return { aim, stand };
+}
+
+/**
+ * Would a shove from `from` on somebody at `p` send them into it as things stand,
+ * without going round to the best side first? (They go straight away from the shover.)
+ */
+export function goesIn(h: Hazard, from: Vec3, p: Vec3): boolean {
+  const d = flatDist(from, p);
+  if (d < 0.05 || Math.abs(p.y - h.y) > 0.6) return false;
+  const ux = (p.x - from.x) / d, uz = (p.z - from.z) / d;
+  // The stretch of that line inside the hazard (a little in from its edges).
+  let near = 0, far = SLIDE[h.kind];
+  for (const [at, dir, lo, hi] of [[p.x, ux, h.at.minX, h.at.maxX], [p.z, uz, h.at.minZ, h.at.maxZ]]) {
+    const inset = Math.min(0.1, (hi - lo) / 2);
+    if (Math.abs(dir) < 1e-6) { if (at < lo + inset || at > hi - inset) return false; continue; }
+    const a = (lo + inset - at) / dir, b = (hi - inset - at) / dir;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  if (near > far) return false;
+  const short = Math.max(0, near - 0.5);
+  return wayClear(h, p, ux, uz, short);
+}
+
+/**
+ * Nothing knee-high in the way for the first `reach` m from `p` along (ux, uz).
+ * The hatches are mostly come at through doorways, so there it has to be clear
+ * the width of a cousin.
+ */
+function wayClear(h: Hazard, p: Vec3, ux: number, uz: number, reach: number): boolean {
+  return (h.kind === 'hatch' ? [0, -0.28, 0.28] : [0]).every((s) => {
+    const x = p.x - uz * s, z = p.z + ux * s, y = p.y + 0.35;
+    return lineOfSight({ x, y, z }, { x: x + ux * reach, y, z: z + uz * reach });
+  });
+}
+
+/** Where to stand to look into each of the dumbwaiter's hatches (this house's, if it has one). */
+export function hatchFronts(m: Match): { stand: Vec3; look: Vec3 }[] {
+  return (m.mapDef.dumbwaiter?.hatches ?? []).flatMap((hatch) => {
+    const b = m.mapDef.boxes.find((x) => x.label === hatch.label);
+    if (!b) return [];
+    const x = mid(b.min.x, b.max.x);
+    // One side of it is a wall.
+    return [b.min.z - 0.8, b.max.z + 0.8].map((z) => ({ x, y: b.min.y, z })).filter((p) => flatDist(freePoint(p, 'ground'), p) < 0.05)
+      .map((stand) => ({ stand, look: { x, y: b.max.y, z: mid(b.min.z, b.max.z) } }));
+  });
 }
 
 /** How far a point is from a hazard's edge on the floor plan. */

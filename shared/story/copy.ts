@@ -140,7 +140,7 @@ export const QUOTES_VICTIM: readonly string[] = [
 ];
 
 export type StoryKind =
-  | 'overboard' | 'swim' | 'buried' | 'fellin' | 'stairs' | 'banister' | 'framed' | 'loveyou' | 'grave' | 'mourner' | 'catapult' | 'favourite' | 'ash-pushed' | 'ash'
+  | 'overboard' | 'swim' | 'buried' | 'fellin' | 'served' | 'sent-back' | 'served-self' | 'stairs' | 'banister' | 'framed' | 'loveyou' | 'grave' | 'mourner' | 'catapult' | 'favourite' | 'ash-pushed' | 'ash'
   | 'thunder' | 'tannoy' | 'bigcut' | 'behind' | 'caught' | 'cheek' | 'crook' | 'saint' | 'heir' | 'landslide' | 'narrow' | 'tie' | 'level' | 'nothing-left' | 'wrongvote' | 'fooled' | 'sharp' | 'promise'
   | 'misheard' | 'lie' | 'spree' | 'quiet' | 'usurper' | 'nap';
 
@@ -189,6 +189,37 @@ export const COPY: Record<StoryKind, Copy> = {
     opens: ['{a} fell into {coffin} on {day} without anybody\'s help, and the lid, seeing its chance, took it.'],
     captions: ['{coffinCap}, occupied.', 'The lid, in happier times.'],
     brief: ['{a} was buried by accident, which in this family counts as news.'],
+  },
+  served: {
+    headlines: ['{v} sent down with the gravy', 'Cousin served', '{v} goes below stairs without using any', '{a} orders {v}, to take away', 'Dumbwaiter used on the wrong sort of joint'],
+    decks: ['Lift intended for “lamb, or similar”', '“They looked finished with,” says {a}', '{a} says {v} “went down very well”', 'Portion described as generous'],
+    opens: [
+      '{v} left by {hatch} on {day}, in the manner of a used plate, and turned up in the scullery five seconds later wearing most of the gravy. {a} had done the clearing away.',
+      'The dumbwaiter at Harrowgate Manor was built to carry one leg of lamb. On {day} it carried two of {v}\'s, and the rest of {v}, after a push from {a}. The gravy was already aboard.',
+      'On {day} {a} put {v} through {hatch} and the doors shut behind them. What came out in the scullery was {v}, technically, but it wanted potatoes.',
+      '{v} was standing near {hatch} on {day}, which is all it takes. {a} did for {v}, and then the gravy did.',
+      'Nothing had been sent down to the scullery since the last cook left. On {day} {a} sent {v}, by {hatch}. The gravy had been waiting for somebody.',
+      'A thump in the scullery on {day} turned out to be {v}, garnished. {a}, who had seen them off at {hatch} with both hands, sends their compliments to the kitchen.',
+    ],
+    captions: ['The dumbwaiter. One relative, or two geese.', 'The hatch, which only takes what it is given.'],
+    brief: ['There was no gravy at supper. Complaints should be addressed to {v}, who was in it.', '{v} has been wiped down, and is not to be sent up again.'],
+  },
+  'sent-back': {
+    headlines: ['{nana} sends {v} back to the kitchen', '{nana} clears the table, starting with {v}', '{v} returned as not what was ordered'],
+    decks: ['Cane “slipped”, in a perfectly straight line', 'No tip was left'],
+    opens: [
+      '{nana} took her cane to {v} on {day}, and {v} took the dumbwaiter, by {hatch}, as far as the scullery and the gravy. She has asked what is for pudding.',
+      'In her time {nana} has sent back soup, fish and a vicar. On {day} she sent back {v}, by cane, through {hatch}, to be seen to in the scullery.',
+    ],
+    captions: ['The dumbwaiter. One relative, or two geese.', 'The hatch. She has a good arm.'],
+    brief: ['{v} was sent back to the kitchen by {nana}, who has not asked for another.'],
+  },
+  'served-self': {
+    headlines: ['{a} gets into the gravy unaided', '{a} serves self', 'Cousin takes dumbwaiter; nobody to thank'],
+    decks: ['Family “would have been only too happy to help”', 'Hatch found to be open, and {a} to be passing'],
+    opens: ['{a} fell into {hatch} on {day} without a hand laid on them, and was delivered to the scullery in the gravy. The others have asked to be told next time, so that they can be there.'],
+    captions: ['The dumbwaiter. One relative, or two geese.', 'The hatch, which was only standing there.'],
+    brief: ['{a} went down with the gravy, and it was nobody\'s doing. The family is looking into how.'],
   },
   stairs: {
     headlines: ['{v} takes the stairs, all of them', 'Gravity blamed', '{v} comes down in the world', 'Staircase cleared of wrongdoing', 'Fifteen steps, one cousin'],

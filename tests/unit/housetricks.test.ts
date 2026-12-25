@@ -7,7 +7,7 @@ import { BOTS, TANNOY } from '../../shared/constants.js';
 import { MAPS, type MapId } from '../../shared/map.js';
 import { flatDist } from '../../shared/senses.js';
 import type { LogEvent } from '../../shared/types.js';
-import { ANNOUNCEMENTS, announcement, catPitch, catShot, hazardsOf, lineUp, mentions } from '../../server/housetricks.js';
+import { ANNOUNCEMENTS, announcement, catPitch, catShot, goesIn, hatchFronts, hazardsOf, lineUp, mentions } from '../../server/housetricks.js';
 import { Match } from '../../server/match.js';
 import { MAX_CHAT, MAX_NAME } from '../../server/validate.js';
 import { breathe, makeMatch, stepUntil, toVisit } from './helpers.js';
@@ -56,6 +56,39 @@ describe('lining somebody up', () => {
     expect(stepUntil(m, () => m.log.events.some((e) => e.kind === 'ash' && e.pushedBy === 'a' && e.by === 'b'), 2)).toBe(true);
   });
 
+  it('a shove along the line sends them down in the dumbwaiter, from either side of the wall', () => {
+    for (const [label, off] of [['Dumbwaiter hatch hall', 1], ['Dumbwaiter hatch dining', -1]] as const) {
+      const b = MAPS.manor.boxes.find((x) => x.label === label)!;
+      let tried = 0;
+      for (const [dx, dz] of [[0, 0.9], [0, 2], [-1.2, 1.4], [-0.5, 1.6]]) {
+        const m = on('manor');
+        const h = hazardsOf(m).filter((x) => x.kind === 'hatch').find((x) => Math.abs(x.at.minZ - b.min.z) < 0.01)!;
+        const at = { x: (b.min.x + b.max.x) / 2 + dx, y: 0, z: off > 0 ? b.max.z + dz : b.min.z - dz };
+        const line = lineUp(h, at);
+        if (!line) continue;
+        tried++;
+        expect(goesIn(h, line.stand, at)).toBe(true);
+        expect(goesIn(h, { x: 2 * at.x - line.stand.x, y: 0, z: 2 * at.z - line.stand.z }, at)).toBe(false); // from the far side, away from it
+        park(m, ['g', 'c', 'd'], -5, 4);
+        place(m, 'b', at.x, at.z, 0);
+        place(m, 'a', line.stand.x, line.stand.z, yawTo(line.stand.x, line.stand.z, at.x, at.z));
+        tick(m); press(m, 'a', { shove: true });
+        expect(stepUntil(m, () => m.chars.get('b')!.riding === label, 2), `${label} ${dx},${dz}`).toBe(true);
+        // One at a time: with somebody in it, it is not somewhere to put anybody.
+        expect(hazardsOf(m).some((x) => x.kind === 'hatch')).toBe(false);
+      }
+      expect(tried, label).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('there is somewhere to stand and look into each hatch, on its own side of the wall', () => {
+    const m = on('manor');
+    const f = hatchFronts(m);
+    expect(f).toHaveLength(2);
+    expect(f.map((x) => Math.sign(x.stand.z - x.look.z)).sort()).toEqual([-1, 1]);
+    expect(hatchFronts(on('cruise'))).toEqual([]);
+  });
+
   it('too far, already in it, on another floor, or with a wall between: no line', () => {
     const m = on('cruise');
     const rail = hazardsOf(m).find((h) => h.kind === 'rail')!;
@@ -67,8 +100,8 @@ describe('lining somebody up', () => {
     for (const h of hazardsOf(p)) expect(lineUp(h, { x: (h.at.minX + h.at.maxX) / 2, y: 0, z: (h.at.minZ + h.at.maxZ) / 2 })).toBeNull();
   });
 
-  it('only houses that have them: coffins at the undertaker\'s, a gap in the rail at sea', () => {
-    expect((['manor', 'carehome', 'parlour', 'cruise'] as MapId[]).map((id) => [MAPS[id].coffins?.length ?? 0, MAPS[id].railGaps?.length ?? 0])).toEqual([[0, 0], [0, 0], [2, 0], [0, 1]]);
+  it('only houses that have them: coffins at the undertaker\'s, a gap in the rail at sea, a dumbwaiter at the manor', () => {
+    expect((['manor', 'carehome', 'parlour', 'cruise'] as MapId[]).map((id) => [MAPS[id].coffins?.length ?? 0, MAPS[id].railGaps?.length ?? 0, MAPS[id].dumbwaiter?.hatches.length ?? 0])).toEqual([[0, 0, 2], [0, 0, 0], [2, 0, 0], [0, 1, 0]]);
   });
 });
 
@@ -138,23 +171,34 @@ describe('what the bots say on the tannoy', () => {
   });
 });
 
-type Kind = 'buried' | 'overboard' | 'tannoy' | 'catapult';
-interface Played { m: Match; log: LogEvent[] }
+type Kind = 'buried' | 'overboard' | 'tannoy' | 'catapult' | 'dumbwaiter';
+/** `stuck`: whoever was still by the dumbwaiter's way out 30 s after it let them out. */
+interface Played { m: Match; log: LogEvent[]; stuck: string[] }
 function play(map: MapId, seed: number, full = false): Played {
   const m = new Match({
     players: ['nana', 'c0', 'c1', 'c2', 'c3', 'c4'].map((id) => ({ id, name: id, isBot: true })), grandmaId: 'nana',
     options: { fullMatch: full, fillBots: true, pushGrandma: false, map }, seed, send: () => {},
   });
   m.start();
-  while (m.phase !== 'reading' && m.time < 2000) m.step(1 / 30);
-  return { m, log: m.log.events };
+  const out = m.mapDef.dumbwaiter?.out, left = new Set<string>(), stuck: string[] = [];
+  while (m.phase !== 'reading' && m.time < 2000) {
+    m.step(1 / 30);
+    if (!out) continue;
+    for (const e of m.log.events) {
+      if (e.kind !== 'dumbwaiter' || e.out === undefined) continue;
+      const key = `${seed}:${e.victim}@${e.t}`;
+      if (m.phase === 'visit' && flatDist(m.chars.get(e.victim)!.body.pos, out) > 4) left.add(key);
+      if (m.phase === 'visit' && m.time - e.out > 30 && !left.has(key)) { stuck.push(key); left.add(key); }
+    }
+  }
+  return { m, log: m.log.events, stuck };
 }
 
 describe('bots using the house: a treat, not a queue', () => {
   const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
-  const runs = {} as Record<'parlour' | 'cruise' | 'carehome', Played[]>;
+  const runs = {} as Record<'manor' | 'parlour' | 'cruise' | 'carehome', Played[]>;
   beforeAll(async () => {
-    for (const map of ['parlour', 'cruise', 'carehome'] as const) {
+    for (const map of ['manor', 'parlour', 'cruise', 'carehome'] as const) {
       runs[map] = [];
       for (const s of SEEDS) { runs[map].push(play(map, s * 31 + 7)); await breathe(); }
     }
@@ -167,6 +211,14 @@ describe('bots using the house: a treat, not a queue', () => {
     expect(Math.max(...per(runs.parlour, 'buried'))).toBeLessThanOrEqual(5);
     expect(per(runs.cruise, 'overboard').filter((n) => n > 0).length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...per(runs.cruise, 'overboard'))).toBeLessThanOrEqual(4);
+  });
+
+  it('somebody goes down in the dumbwaiter most visits, and comes up again to be useful', () => {
+    const n = per(runs.manor, 'dumbwaiter');
+    expect(mean(n)).toBeGreaterThanOrEqual(0.7);
+    expect(Math.max(...n)).toBeLessThanOrEqual(4);
+    // The scullery does not keep them: everybody who came out of it was somewhere else within half a minute.
+    expect(runs.manor.flatMap((r) => r.stuck)).toEqual([]);
   });
 
   it('the tannoy goes a few times a visit, well apart, and not in the opening', () => {

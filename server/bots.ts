@@ -24,7 +24,7 @@ import { available } from '../shared/will.js';
 import { forwardOf, yawToward, wrapAngle } from '../shared/movement.js';
 import { EMOTES, type EmoteId } from '../shared/emotes.js';
 import type { Char, Match, Prop } from './match.js';
-import { CAT_WINDUP, announcement, catPitch, catShot, distanceTo, hazardsOf, lineUp, mentions, type Hazard } from './housetricks.js';
+import { CAT_WINDUP, announcement, catPitch, catShot, distanceTo, dumbwaiterBusy, goesIn, hatchFronts, hazardsOf, lineUp, mentions, shutIn, type Hazard } from './housetricks.js';
 import { beatPoints, findPath, freePoint, hasLOS, levelOf, waypoints } from './nav.js';
 import { roomAt } from '../shared/map.js';
 import { printName } from '../shared/story/facts.js';
@@ -186,7 +186,9 @@ function giveWay(p: Vec3, g: Vec3, target: Vec3, R: number = BOTS.personalSpace)
 // ───────────────────────── Cousin bot ─────────────────────────
 
 type Task =
-  | { k: 'wander'; goal: Vec3; until: number }
+  | { k: 'wander'; goal: Vec3; until: number; peek?: Vec3 }
+  /** Looking into the dumbwaiter's hatch, to see what is for dinner. */
+  | { k: 'peek'; at: Vec3; until: number }
   | { k: 'fetch'; prop: string; until: number }
   | { k: 'deliver'; until: number; side: number; handing: boolean }
   | { k: 'compliment'; until: number; since: number; standoff: number; side: number; saidAt: number | null; thenShove: boolean }
@@ -343,8 +345,8 @@ export class CousinBot implements Bot {
     }
     const inp = m.blankInput(++this.seq, c.yaw);
     inp.pitch = c.pitch;
-    if (c.buriedIn) {
-      // Shut in a coffin: knock now and then, and wait.
+    if (shutIn(c)) {
+      // Shut in a coffin or the dumbwaiter: knock (or ring) now and then, and wait.
       inp.interact = this.erng() < 0.06;
       this.task = null;
       m.botInput(this.id, inp);
@@ -437,11 +439,12 @@ export class CousinBot implements Bot {
     let best: { target: string; hazard: Hazard; d: number; placed: boolean } | null = null;
     for (const id of m.cousinIds) {
       const o = m.chars.get(id);
-      if (id === this.id || !o || o.state !== 'normal' || o.buriedIn || !this.fairGame(id)) continue;
+      if (id === this.id || !o || o.state !== 'normal' || shutIn(o) || !this.fairGame(id)) continue;
       if (flatDist(o.body.pos, c.body.pos) > T.disposeRange || !this.sees(c, o.body.pos, T.disposeRange)) continue;
       if (g && sameFloor(o.body.pos, g.body.pos) && flatDist(o.body.pos, g.body.pos) < BOTS.victimClearOfNana) continue;
       for (const hazard of hazards) {
         if (hazard.kind === 'ash' && o.ashy > 0) continue; // they are grey already
+        if (hazard.kind === 'hatch' && m.time < o.gravyUntil) continue; // and they are brown
         const line = lineUp(hazard, o.body.pos);
         if (!line && (!keen || distanceTo(hazard, o.body.pos) > T.stalkRange)) continue;
         const d = line ? flatDist(c.body.pos, line.stand) : T.disposeRange + distanceTo(hazard, o.body.pos);
@@ -451,7 +454,9 @@ export class CousinBot implements Bot {
     if (!best || this.trng() >= (!keen ? T.disposeChance * this.mischief : best.placed ? T.keenPlaced : T.keenStalk)) return null;
     // Somebody new to the game is mostly let off.
     if (this.newcomers() && m.isNewcomer(best.target) && this.trng() >= BOTS.newHumanChance) return null;
-    return { k: 'dispose', target: best.target, hazard: best.hazard, until: m.time + T.disposePatience, careless: this.trng() < BOTS.carelessChance, lostSince: null, stalk: !best.placed };
+    return { k: 'dispose', target: best.target, hazard: best.hazard, until: m.time + T.disposePatience, careless: this.trng() < BOTS.carelessChance, lostSince: null,
+      // Past the hatches people are on their way somewhere: worth following for a bit, not only for a moment.
+      stalk: !best.placed || best.hazard.kind === 'hatch' };
   }
 
   /** Mittens, if she is about and there is a shot: more likely when it was going to break something anyway. */
@@ -634,6 +639,15 @@ export class CousinBot implements Bot {
 
   private wanderTask(c: Char, secs = 12): Task {
     const lv = levelOf(c.body.pos);
+    const T = BOTS.tricks, m = this.m;
+    // What is for dinner? People cannot pass a hatch without looking in it. (It is how people end up in hatches.)
+    if (m.mapDef.dumbwaiter && m.phase === 'visit' && !this.atDinner() && lv === 'ground' && this.trng() < T.peek) {
+      const near = hatchFronts(m).filter((h) => flatDist(h.stand, c.body.pos) < T.peekRange);
+      if (near.length) {
+        const h = near[Math.floor(this.trng() * near.length)];
+        return { k: 'wander', goal: h.stand, until: m.time + secs, peek: h.look };
+      }
+    }
     const pool = waypoints(this.m.mapDef.id).filter((p) => flatDist(p, c.body.pos) > 2 && (lv === 'gallery' || p.y < 1 || this.m.rng() < 0.5));
     return { k: 'wander', goal: pick(this.m.rng, pool) ?? { x: 0, y: 0, z: 0 }, until: this.m.time + secs };
   }
@@ -726,7 +740,7 @@ export class CousinBot implements Bot {
     for (const id of m.cousinIds) {
       if (id === this.id) continue;
       const o = m.chars.get(id);
-      if (!o || o.state !== 'normal' || !ok(o)) continue;
+      if (!o || o.state !== 'normal' || shutIn(o) || !ok(o)) continue;
       if (flatDist(o.body.pos, c.body.pos) > range) continue;
       if (g && sameFloor(o.body.pos, g.body.pos) && flatDist(o.body.pos, g.body.pos) < BOTS.victimClearOfNana) continue;
       if (!this.fairGame(id)) continue;
@@ -904,10 +918,15 @@ export class CousinBot implements Bot {
         if (d < 0.6) {
           // At Dinner a seat is somewhere to sit a while, facing Nana.
           if (this.atDinner()) this.task = { k: 'sit', until: m.time + 3 + m.rng() * 5 };
+          else if (t.peek) this.task = { k: 'peek', at: t.peek, until: m.time + 1.5 + this.trng() * 2.5 };
           else this.done();
         }
         break;
       }
+      case 'peek':
+        inp.move = { x: 0, z: 0 };
+        this.face(inp, c, t.at);
+        break;
       case 'sit':
         inp.move = { x: 0, z: 0 };
         if (g) this.face(inp, c, g.body.pos);
@@ -1035,7 +1054,7 @@ export class CousinBot implements Bot {
       }
       case 'shove': {
         const v = m.chars.get(t.target);
-        if (!v || v.state !== 'normal' || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
+        if (!v || v.state !== 'normal' || shutIn(v) || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
         const d = this.go(c, inp, v.body.pos, flatDist(c.body.pos, v.body.pos) > 3);
         if (d < COUSIN.shoveRange - 0.25 && Math.abs(v.body.pos.y - c.body.pos.y) < 1) {
           this.face(inp, c, v.body.pos);
@@ -1050,7 +1069,9 @@ export class CousinBot implements Bot {
       }
       case 'dispose': {
         const v = m.chars.get(t.target);
-        if (!v || v.state !== 'normal' || v.buriedIn || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
+        if (!v || v.state !== 'normal' || shutIn(v) || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
+        // Somebody else went down first: the doors are shut.
+        if (t.hazard.kind === 'hatch' && dumbwaiterBusy(m)) { this.done(); break; }
         const line = lineUp(t.hazard, v.body.pos);
         if (!line) {
           // They have moved on (some people never know). Keep them company a moment, in case they drift back.
@@ -1068,7 +1089,8 @@ export class CousinBot implements Bot {
         const toV = yawToward(v.body.pos.x - c.body.pos.x, v.body.pos.z - c.body.pos.z);
         const toAim = yawToward(line.aim.x - v.body.pos.x, line.aim.z - v.body.pos.z);
         const off = Math.abs(wrapAngle(toV - toAim));
-        if (d < COUSIN.shoveRange - 0.1 && off < 0.3) {
+        // (The hatch is a wide thing with doors that open for anybody: from any side that sends them through it will do.)
+        if (d < COUSIN.shoveRange - 0.1 && (off < 0.3 || (t.hazard.kind === 'hatch' && goesIn(t.hazard, c.body.pos, v.body.pos)))) {
           this.face(inp, c, v.body.pos);
           inp.move = { x: 0, z: 0.2 };
           if (c.shoveCd <= 0 && !this.watched(c, t.careless) && !this.nanaInTheWay(c)) {
@@ -1170,7 +1192,7 @@ export class CousinBot implements Bot {
         if (held && held.kind === 'item' && held.owner !== this.id) { this.task = this.plantTask(); break; }
         const v = m.chars.get(t.victim);
         const it = v?.itemId ? m.props.get(v.itemId) : undefined;
-        if (!v || !it || it.heldBy !== v.id || !it.onBody || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
+        if (!v || !it || it.heldBy !== v.id || !it.onBody || shutIn(v) || !this.sabotageReady() || !this.fairGame(v.id)) { this.done(); break; }
         const d = this.go(c, inp, v.body.pos, flatDist(c.body.pos, v.body.pos) > 3);
         if (d < COUSIN.reach - 0.25 && Math.abs(v.body.pos.y - c.body.pos.y) < 1) {
           inp.move = { x: 0, z: 0.2 };
@@ -1355,6 +1377,8 @@ export class GrandmaBot implements Bot {
   private investigate: { pos: Vec3; until: number } | null = null;
   private reactions: Reaction[] = [];
   private tuts = new Map<string, number>();
+  /** Rides in the dumbwaiter whose gravy she has already had her look at. */
+  private gravied = new Set<number>();
   /** How naughty she thinks each cousin is, from what she saw and heard (fades). */
   private suspicion = new Map<string, number>();
   /** How fond she is of each cousin, from compliments and errands (fades). */
@@ -1458,7 +1482,7 @@ export class GrandmaBot implements Bot {
     for (const id of m.cousinIds) {
       if (id === except) continue;
       const c = m.chars.get(id);
-      if (!c || c.state !== 'normal' || !sameFloor(c.body.pos, p) || !m.canSeeNow(c.body.pos)) continue;
+      if (!c || c.state !== 'normal' || !sameFloor(c.body.pos, p) || !m.canSeeChar(c)) continue;
       const d = flatDist(c.body.pos, p);
       if (d <= bestD) { bestD = d; best = id; }
     }
@@ -1478,13 +1502,28 @@ export class GrandmaBot implements Bot {
     return best;
   }
 
+  /**
+   * Somebody she can put a name to, dripping gravy. She has no idea how they
+   * came by it, and does not need one. One look a dunking.
+   */
+  private eyeGravy(c: Char): void {
+    const m = this.m;
+    if (m.time >= c.gravyUntil || this.gravied.has(c.rideLog)) return;
+    this.gravied.add(c.rideLog);
+    this.suspect(c.id, BOTS.grandma.gravySuspicion);
+    this.attend(c.body.pos, 2);
+    if (this.drng() < 0.5) this.later(0.4 + this.drng() * 0.4, () => m.handleEmote(this.id, 'clutch-pearls'));
+    if (this.drng() < BOTS.grandma.tutGravy) this.later(1.2 + this.drng() * 0.8, () => this.tut(c.id, 'fair'));
+  }
+
   /** What her eyes take in (10 times a second): who is where, holding what. */
   private scan(): void {
     const m = this.m;
     const sense = m.grandmaSense();
     for (const id of m.cousinIds) {
       const c = m.chars.get(id);
-      if (!c || c.state === 'sleeping' || !m.canSeeNow(c.body.pos)) continue;
+      if (!c || c.state === 'sleeping' || !m.canSeeChar(c)) continue;
+      this.eyeGravy(c);
       const held = c.holding ? m.props.get(c.holding) : undefined;
       this.sightings.set(id, { t: m.time, pos: { ...c.body.pos }, holding: held?.id ?? null, kind: held?.kind ?? null });
       // Someone else's signature item in their hands. Up close (sharp) she can tell whose it is
@@ -1638,7 +1677,7 @@ export class GrandmaBot implements Bot {
           if (now - s.t > 1.5 || !s.holding || !m.cousinIds.includes(id)) return false;
           // Not someone she can see still holding it.
           const c = m.chars.get(id);
-          return !(c && m.canSeeNow(c.body.pos) && c.holding === s.holding);
+          return !(c && m.canSeeChar(c) && c.holding === s.holding);
         }).map(([id]) => id);
         if (throwers.length === 1) {
           const by = throwers[0];
@@ -1647,6 +1686,12 @@ export class GrandmaBot implements Bot {
         }
         break;
       }
+      case 'dumbwaiter':
+      case 'delivered':
+      case 'ring':
+        // Doors, a bell, a wet thud: she turns to look. (What she makes of the gravy is up to her eyes: eyeGravy.)
+        this.attend(ev.pos, ev.e === 'ring' ? 1 : 2);
+        break;
       case 'summon-ignored': {
         for (const id of ev.ids) this.suspect(id, 0.5);
         const id = pick(rnd, ev.ids.filter((x) => m.cousinIds.includes(x)));
@@ -1663,7 +1708,7 @@ export class GrandmaBot implements Bot {
     const m = this.m, rnd = m.rng;
     if (ev.from === this.id) return;
     const speaker = ev.from ? m.chars.get(ev.from) : undefined;
-    const seen = !!speaker && speaker.role === 'cousin' && m.canSeeNow(speaker.body.pos);
+    const seen = !!speaker && speaker.role === 'cousin' && m.canSeeChar(speaker);
     // Where the voice came from, as far as her ears can tell.
     const where = ev.pos ?? (speaker && this.audible(speaker.body.pos, ev.whisper) ? speaker.body.pos : null);
     if (!seen && !where) return;
@@ -1754,7 +1799,7 @@ export class GrandmaBot implements Bot {
     }
     if (m.time >= this.deadAt && !g.parchmentOpen && m.visits[m.visitIndex] !== 'dinner') {
       // Only worth it with an audience: someone within a few metres.
-      const near = m.cousinIds.some((id) => { const c = m.chars.get(id); return !!c && c.state === 'normal' && flatDist(c.body.pos, g.body.pos) < 7 && sameFloor(c.body.pos, g.body.pos); });
+      const near = m.cousinIds.some((id) => { const c = m.chars.get(id); return !!c && c.state === 'normal' && !c.riding && flatDist(c.body.pos, g.body.pos) < 7 && sameFloor(c.body.pos, g.body.pos); });
       if (near) {
         this.deadAt = Infinity;
         this.riseAt = m.time + 5 + this.drng() * 4;
@@ -1768,7 +1813,7 @@ export class GrandmaBot implements Bot {
     // Our Little Secret: whoever is standing in front of her when the mood takes her. Never just the once, if she can help it.
     if (m.time >= this.secretAt && !g.emote && !g.parchmentOpen) {
       const to = m.aimedAt(g);
-      if (to && to.role === 'cousin' && to.state === 'normal' && flatDist(to.body.pos, g.body.pos) < SECRET.range - 0.4 && m.canSeeNow(to.body.pos)) {
+      if (to && to.role === 'cousin' && to.state === 'normal' && flatDist(to.body.pos, g.body.pos) < SECRET.range - 0.4 && m.canSeeChar(to)) {
         m.handleEmote(this.id, 'our-secret');
         this.secretAt = m.time + (m.phaseEndsAt - m.time) * (0.25 + this.drng() * 0.5);
       }
@@ -1812,7 +1857,7 @@ export class GrandmaBot implements Bot {
     // Cane anyone she just caught misbehaving, if they are right there.
     if (this.naughty && m.time < this.naughty.until && g.caneCd <= 0) {
       const v = m.chars.get(this.naughty.id);
-      if (v && flatDist(v.body.pos, g.body.pos) < GRANDMA.caneRange - 0.2 && m.canSeeNow(v.body.pos)) {
+      if (v && flatDist(v.body.pos, g.body.pos) < GRANDMA.caneRange - 0.2 && !shutIn(v) && m.canSeeChar(v)) {
         this.lookYaw = yawToward(v.body.pos.x - g.body.pos.x, v.body.pos.z - g.body.pos.z);
         this.turnTo(g, inp, this.lookYaw, dt, 20);
         if (Math.abs(wrapAngle(inp.yaw - this.lookYaw)) < 0.3) { this.tap.primary = true; this.naughty = null; }

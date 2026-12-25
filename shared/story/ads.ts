@@ -73,6 +73,11 @@ function reasoned(f: Facts, pen: Pen): Ad[] {
   if (cat) put('PETS', ['Cat, one, slightly thrown. Not to go to {a}.'], { a: cat.name });
   if (ev.some((e) => e.kind === 'overboard')) put('SWIMMING LESSONS', ['For families. Fully clothed, no notice given.']);
   if (ev.some((e) => e.kind === 'buried')) put('FOR SALE', ['Coffin, ex-display. Knocking noise. Otherwise as new.']);
+  const eaten = f.cousins.find((c) => c.served.length);
+  if (eaten) {
+    put('LAUNDRY', ['Gravy removed from relatives. Relatives removed from gravy, extra.']);
+    put('FOR SALE', ['Dumbwaiter, one careless owner. Smells of lamb, and of {v}.'], { v: eaten.name });
+  }
   if (ev.some((e) => e.kind === 'tannoy')) put('VOICE COACHING', ['Be heard on every floor and recognised on none.']);
   return out;
 }

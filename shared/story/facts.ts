@@ -62,6 +62,8 @@ export interface Dossier {
   tannoy: Of<'tannoy'>[];
   ash: Of<'ash'>[];
   buried: Of<'buried'>[];
+  /** Rides in the dumbwaiter that ended in the scullery, in gravy (not one the visit cut short). */
+  served: Of<'dumbwaiter'>[];
   overboard: Of<'overboard'>[];
   cats: Of<'catapult'>[];
   promised: Of<'promise'>[];
@@ -103,7 +105,7 @@ export function gather(input: StoryInput): Facts {
   const thing = (id: string): string => cleanText(input.name(id).toLowerCase().replace(/^(item|heirloom)-/, ''), 24);
   const cousins: Dossier[] = input.cousins.map((id) => ({
     id, name: nm(id), crimes: [], shoved: [], flattery: [], errands: [], rude: [], tattlesMade: [], tattlesOn: [], framed: [], misheard: [],
-    accused: [], will: [], net: 0, caned: [], leftTable: [], tannoy: [], ash: [], buried: [], overboard: [], cats: [], promised: [], naps: [],
+    accused: [], will: [], net: 0, caned: [], leftTable: [], tannoy: [], ash: [], buried: [], served: [], overboard: [], cats: [], promised: [], naps: [],
     share: input.shares[id] ?? 0,
   }));
   const by = new Map(cousins.map((c) => [c.id, c]));
@@ -143,6 +145,7 @@ export function gather(input: StoryInput): Facts {
       case 'rude': by.get(e.by)?.rude.push(e); break;
       case 'overboard': by.get(e.victim)?.overboard.push(e); break;
       case 'buried': by.get(e.victim)?.buried.push(e); break;
+      case 'dumbwaiter': if (e.out !== undefined) by.get(e.victim)?.served.push(e); break;
       case 'tannoy': by.get(e.by)?.tannoy.push(e); break;
       case 'ash': by.get(e.by)?.ash.push(e); break;
       case 'catapult': by.get(e.by)?.cats.push(e); break;
