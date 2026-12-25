@@ -11,6 +11,7 @@ import { clamp, damp, rng } from '../util.js';
 import { bandPatternIndex, bandPatternTexture, blobMaterial, boxGeo, mat } from './materials.js';
 import { makeItem } from './items.js';
 import { EmoteRig, emotePose, type BodyPose } from './emotes.js';
+import { GravyClock, GravyCoat, dryness } from './gravy.js';
 import type { EmoteId } from '../../../shared/emotes.js';
 
 export type Degrade = 'none' | 'heavy' | 'shapes';
@@ -112,6 +113,10 @@ export class CharacterModel {
   /** Grey shoes from Grandpa's ashes. */
   private ashFeet: THREE.Mesh[] = [];
   private front = new THREE.Group();
+  /** Gravy, from the dumbwaiter: how old it is, the coat (made the first time it is needed), and whether it shows. */
+  private gravyClock = new GravyClock();
+  private coat: GravyCoat | null = null;
+  private dripping = 0;
   /** Near-camera fade: current opacity and per-material transparent copies. */
   private fade = 1;
   private fadeMats = new Map<THREE.Material, THREE.Material>();
@@ -350,6 +355,7 @@ export class CharacterModel {
     this.halo.visible = c.leader && f.degrade === 'none';
     if (this.specs) this.specs.visible = !c.specsOff;
     for (const a of this.ashFeet) a.visible = !!c.ashy && f.degrade !== 'shapes';
+    this.updateGravy(c, dt, f);
     this.mouthMesh.scale.y = 1 + clamp(f.mouth, 0, 1) * 5;
 
     const ragdoll = c.state === 'ragdoll';
@@ -474,6 +480,26 @@ export class CharacterModel {
     this.shadow.scale.setScalar((0.95 + lying * 0.6) * s);
   }
 
+  /** Poured over them as they came down, drying as it goes. Not on a body Grandma sees as a blur, nor one faded out against the camera. */
+  private updateGravy(c: CharSnap, dt: number, f: CharFrame): void {
+    const g = this.gravyClock;
+    g.update(!!c.riding, !!c.gravy, dt);
+    const on = g.on && f.degrade === 'none' && this.fade > 0.6;
+    if (on) this.coat ??= new GravyCoat({ head: this.joints.head.obj, body: this.leanG, armL: this.joints.armL.obj, armR: this.joints.armR.obj });
+    const k = dryness(g.age);
+    this.coat?.update(on, k);
+    this.dripping = on ? 1 - k * 1.4 : 0;
+  }
+
+  /** How freely they are dripping (0: not at all .. 1: fresh), and somewhere for the next drip to fall from. */
+  drip(out: THREE.Vector3): number {
+    if (this.dripping <= 0) return 0;
+    const r = this.rand();
+    if (r < 0.7) this.hands[r < 0.35 ? 0 : 1].getWorldPosition(out);
+    else this.leanG.localToWorld(out.set((this.rand() - 0.5) * 0.4, 0.05, (r < 0.85 ? -1 : 1) * 0.17));
+    return this.dripping;
+  }
+
   /**
    * A gesture or dance: its pose over the gait (only standing still, upright),
    * the lean, bob and spin eased in and out, and its props.
@@ -513,6 +539,7 @@ export class CharacterModel {
 
   dispose(): void {
     this.rig?.dispose();
+    this.coat?.dispose();
     this.root.removeFromParent();
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();

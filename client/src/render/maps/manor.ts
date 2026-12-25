@@ -15,6 +15,8 @@ import { GALLERY_Y, HALL_HEIGHT, KITCHEN_HEIGHT, type Box, type MapDef } from '.
 import { MANOR_HEIGHTS as HT } from '../../../../shared/maps/manor.js';
 import type { Vec3 } from '../../../../shared/types.js';
 import { mat, tiles, wallpaper, wood } from '../materials.js';
+import { DumbwaiterRig, HATCH, PULLEY_R, ROPE_TILE, type DumbwaiterEnd } from '../dumbwaiter.js';
+import { gravyMaterial } from '../gravy.js';
 import { ViewBuilder, boxMesh, stairs, type MapView } from './kit.js';
 
 type Mat = THREE.Material;
@@ -389,6 +391,17 @@ function folds(): THREE.CanvasTexture {
     const grd = g.createLinearGradient(0, 0, 64, 0);
     grd.addColorStop(0, '#8a8a8a'); grd.addColorStop(0.25, '#ffffff'); grd.addColorStop(0.5, '#a0a0a0'); grd.addColorStop(0.75, '#f0f0f0'); grd.addColorStop(1, '#8a8a8a');
     g.fillStyle = grd; g.fillRect(0, 0, 64, 8);
+  }));
+}
+
+/** The dumbwaiter's rope: a hemp twist, running up it (the rig scrolls it). One repeat = ROPE_TILE. */
+function ropeTwist(): THREE.CanvasTexture {
+  return memo('ropeTwist', () => canvasTex(32, 32, (g) => {
+    g.fillStyle = '#d9c393';
+    g.fillRect(0, 0, 32, 32);
+    g.strokeStyle = '#80643a';
+    g.lineWidth = 6;
+    for (const k of [-32, 0, 32]) { g.beginPath(); g.moveTo(-4, k + 36); g.lineTo(36, k - 4); g.stroke(); }
   }));
 }
 
@@ -921,7 +934,7 @@ export function buildManor(def: MapDef): MapView {
   const stained = mat('#ffffff', { map: stainedGlass(), emissive: '#ffffff', emissiveIntensity: 0.9, rough: 0.3 });
   stained.emissiveMap = stainedGlass();
   const booksMat = mat('#ffffff', { map: books(), rough: 0.85 });
-  const signs = new Atlas(2048, 1024);
+  const signs = new Atlas(2048, 1536);
   const signMat = mat('#ffffff', { map: signs.tex, rough: 0.6 });
   const portraitsAtlas = new Atlas(1024, 1024);
   const portraitMat = mat('#ffffff', { map: portraitsAtlas.tex, rough: 0.7 });
@@ -1209,7 +1222,8 @@ export function buildManor(def: MapDef): MapView {
   doorLeaf(true, -22.3, -1, 1.2, 1, 1.1, 2.95, M.whiteIron, true);
   // Under the gallery into the dining room (mahogany, folded into the dining room).
   doorLeaf(false, -12.3, -1, -5.4, -1, 1.0, 2.35, M.mahogany);
-  doorLeaf(false, -12.3, -1, 5.4, 1, 1.0, 2.35, M.mahogany);
+  // (The east one folds the other way, clear of the dumbwaiter.)
+  doorLeaf(false, -12.3, -1, 3.4, -1, 0.8, 2.35, M.mahogany);
   // Dining room ↔ library and study; library ↔ conservatory and drawing room; the back rooms.
   doorLeaf(true, -8.3, -1, -17.65, -1, 1.0, 2.55, M.walnut);
   doorLeaf(true, 8.3, 1, -15.65, 1, 1.0, 2.55, M.walnut);
@@ -1505,6 +1519,76 @@ export function buildManor(def: MapDef): MapView {
   };
 
   __mark('before The front hall');
+  /**
+   * A dumbwaiter cabinet over its box `b`, against a wall and facing `face`:
+   * a panelled counter, then a framed opening onto the shaft, a headboard, and
+   * beside it (on the viewer's right, or left with `side` -1) the hauling rope
+   * on its pulley. The doors, bell and pulley wheel are live (render/dumbwaiter.ts):
+   * `depth` is how far out from the wall the opening is.
+   */
+  const dumbwaiterEnds: DumbwaiterEnd[] = [];
+  const ropeM = mat('#ffffff', { map: ropeTwist(), rough: 0.95 });
+  const shaftM = mat('#17100c', { rough: 1 });
+  const dumbwaiterAt = (b: Box, face: 'S' | 'N', depth: number, side: 1 | -1, wood: Mat, panel: Mat, out = false): THREE.Group => {
+    const cx = (b.min.x + b.max.x) / 2, wall = face === 'S' ? b.min.z : b.max.z;
+    const w = (b.max.x - b.min.x) / 2, D = b.max.z - b.min.z, H = HATCH.half, { y0, y1 } = HATCH;
+    const g = grp(cx, 0, wall, face, true); // what a camera should not pass through
+    const d = grp(cx, 0, wall, face); // the trimmings
+    // The counter it stands on.
+    bx(g, -w, 0.08, 0, w, y0 - 0.04, D - 0.03, wood);
+    bx(d, -w - 0.02, 0, 0, w + 0.02, 0.1, D, M.darkWood);
+    bx(g, -w - 0.03, y0 - 0.04, 0, w + 0.03, y0, D + 0.02, wood);
+    bx(d, -w - 0.032, y0 - 0.03, D + 0.018, w + 0.032, y0 - 0.012, D + 0.026, M.brass);
+    for (const s of [-1, 1]) bx(d, s * w * 0.5 - w * 0.42, 0.17, D - 0.03, s * w * 0.5 + w * 0.42, y0 - 0.12, D - 0.012, panel);
+    // The shaft: black to the back of beyond, with the car waiting in it on its rope.
+    bx(d, -H, y0, 0.02, H, y1, 0.055, M.soot); // (over the wall's rail)
+    for (const s of [-1, 1]) bx(d, s * H - 0.006, y0, 0.02, s * H + 0.006, y1, depth, shaftM);
+    if (!out) {
+      bx(d, -H + 0.03, y0, 0.055, H - 0.03, y0 + 0.025, depth - 0.03, M.oak);
+      bx(d, -H + 0.03, y1 - 0.2, 0.12, H - 0.03, y1 - 0.165, 0.16, M.oak);
+      for (const s of [-1, 1]) bx(d, s * (H - 0.05) - 0.018, y0, 0.12, s * (H - 0.05) + 0.018, y1 - 0.165, 0.16, M.oak);
+      rope(d, 0, y1 - 0.17, y1, 0.14, 1, 0.017);
+      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.009, 5, 12), M.brass);
+      eye.position.set(0, y1 - 0.15, 0.165);
+      d.add(eye);
+    }
+    // The case round it.
+    for (const s of [-1, 1]) bx(g, Math.min(s * H, s * w), y0, 0, Math.max(s * H, s * w), y1, depth + 0.05, wood);
+    bx(g, -w, y1, 0, w, 2.46, depth + 0.05, wood);
+    const f = depth + 0.05;
+    for (const s of [-1, 1]) {
+      bx(d, s * (H + 0.02) - 0.02, y0, f, s * (H + 0.02) + 0.02, y1 + 0.04, f + 0.018, M.brass);
+      for (const x of [-0.022, 0.022]) bx(d, s * ((H + 0.04 + w) / 2) + x - 0.009, y0 + 0.1, f, s * ((H + 0.04 + w) / 2) + x + 0.009, y1 - 0.02, f + 0.012, M.darkWood);
+    }
+    bx(d, -H - 0.04, y1, f, H + 0.04, y1 + 0.04, f + 0.018, M.brass);
+    bx(g, -w - 0.05, 2.46, 0, w + 0.05, 2.52, f + 0.06, wood);
+    bx(d, -w - 0.03, 2.435, 0, w + 0.03, 2.46, f + 0.035, M.gilt);
+    // The hauling rope: up one side, over the pulley, down the other, round a little wheel at the bottom.
+    const px = side * (w + 0.22), py = 2.24, pz = 0.13;
+    bx(d, px - 0.03, py - 0.03, 0, px + 0.03, py + 0.24, 0.03, M.iron);
+    bx(d, px - 0.012, py + 0.16, 0.02, px + 0.012, py + 0.19, pz + 0.05, M.iron);
+    for (const z of [pz - 0.052, pz + 0.052]) bx(d, px - 0.012, py - 0.02, z - 0.006, px + 0.012, py + 0.19, z + 0.006, M.iron);
+    for (const s of [-1, 1] as const) rope(d, px + s * PULLEY_R * 0.86, 0.62, py, pz, s, 0.015);
+    const over = new THREE.TorusGeometry(PULLEY_R * 0.86, 0.015, 6, 16, Math.PI);
+    const uv = over.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), (uv.getX(i) * Math.PI * PULLEY_R) / ROPE_TILE);
+    plane(d, over, ropeM, px, py, pz);
+    plane(d, over.clone(), ropeM, px, 0.62, pz, 0, 0, Math.PI);
+    cyl(d, px, 0.6, pz, PULLEY_R * 0.8, PULLEY_R * 0.8, 0.04, M.iron, 14).rotation.x = Math.PI / 2;
+    bx(d, px - 0.05, 0.53, 0, px + 0.05, 0.7, 0.05, M.iron);
+    dumbwaiterEnds.push({
+      label: b.label ?? '', at: { x: cx, y: 0, z: wall }, ry: ROT[face], doorZ: depth, out,
+      pulley: { x: px, y: py, z: pz }, bell: { x: -side * (w - 0.11), y: 2.27, z: f },
+    });
+    return d;
+  };
+  /** A length of rope running up (`dir` 1) or down (-1) as the car moves. */
+  function rope(g: THREE.Object3D, x: number, ya: number, yb: number, z: number, dir: 1 | -1, r: number): void {
+    const m = cyl(g, x, ya, z, r, r, yb - ya, ropeM, 6);
+    const uv = m.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * (yb - ya) * dir) / ROPE_TILE);
+  }
+
   // ═════════════════════════════ The front hall ═════════════════════════════
 
   // Grand staircase: oak treads, crimson runner with brass rods.
@@ -1639,7 +1723,7 @@ export function buildManor(def: MapDef): MapView {
   chandelier(0, 4.45, 0.5, 1.35, 16, HALL_HEIGHT);
   chandelier(0, 3.95, 0.5, 0.7, 8, 4.45);
   // Sconces under the gallery, by the dining room doors.
-  for (const x of [-6.7, -2.1, 2.1, 6.7]) sconce(x, 1.9, -12, 'S');
+  for (const x of [-6.7, -2.1, 2.1, 7.6]) sconce(x, 1.9, -12, 'S');
 
   // Grandma's wing chair and her side table.
   {
@@ -1748,6 +1832,13 @@ export function buildManor(def: MapDef): MapView {
     cyl(g, 0, 0.88, 0.22, 0.1, 0.14, 0.35, M.blueChina, 12);
     for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; cyl(g, Math.cos(a) * 0.06, 1.15, 0.22 + Math.sin(a) * 0.06, 0.01, 0.01, 0.35, M.leafDark, 4); ball(g, Math.cos(a) * 0.14, 1.52, 0.22 + Math.sin(a) * 0.14, 0.06, M.linen, 1, 0.6, 1, 8); }
     signAt(g, ['WITH DEEPEST SYMPATHY', { t: '(sent early, to beat the rush)', italic: true, s: 0.8 }], 0.42, 0.14, 0.45, 0.95, 0.3, SIGN.card, 0, -0.5);
+  }
+
+  // The hatch under the gallery: the plate is the maker's, the note is the kitchen's.
+  {
+    const d = dumbwaiterAt(byLabel('Dumbwaiter hatch hall'), 'S', 0.4, 1, M.mahogany, panelMat('#6a3220'));
+    signAt(d, [{ t: 'DUMBWAITER', s: 1.25 }, { t: 'TO CARRY ONE HAM', s: 0.8 }, { t: 'OR ONE COUSIN, FOLDED', s: 0.8 }], 0.86, 0.3, 0.1, 2.2, 0.456, SIGN.brass);
+    signAt(d, [{ t: 'Would guests kindly' }, { t: 'STOP sending down' }, { t: 'relations. We are full.' }, { t: '— the Kitchen', s: 0.8 }], 0.4, 0.3, 0.33, 0.52, 0.495, SIGN.note, 0, 0).rotation.z = -0.05;
   }
 
   // Portraits: the Portrait Gallery's ancestors (names struck out and re-painted), Nana glaring down at the front door.
@@ -2300,6 +2391,12 @@ export function buildManor(def: MapDef): MapView {
     cyl(gong, 0, 0.62, 0, 0.27, 0.27, 0.03, M.brass, 20).rotation.x = Math.PI / 2;
     signAt(gong, ['STRIKE ONCE', { t: '(not at Grandpa)', italic: true, s: 0.8 }], 0.34, 0.12, 0, 0.18, 0.02, SIGN.brass);
   }
+  // The dining room's hatch.
+  {
+    const d = dumbwaiterAt(byLabel('Dumbwaiter hatch dining'), 'N', 0.4, -1, M.blackLacquer, panelMat('#2a2626'));
+    signAt(d, [{ t: 'DUMBWAITER', s: 1.25 }, { t: 'FOR DISHES THAT ARE FINISHED', s: 0.75 }, { t: 'AND FAMILY LIKEWISE', s: 0.75 }], 0.86, 0.3, -0.1, 2.2, 0.456, SIGN.brass);
+    signAt(d, [{ t: 'Mind your fingers.' }, { t: 'Better still, mind' }, { t: "somebody else's." }], 0.36, 0.25, -0.33, 0.52, 0.545, SIGN.note).rotation.z = 0.05;
+  }
   // The late husbands above the sideboard (their urns face them across the room).
   painting('harold', -2.1, 2.45, -12.33, 'N', 0.75, 0.95, ['HAROLD', { t: '1st', italic: true, s: 0.8 }]);
   painting('gerald', 0, 2.45, -12.33, 'N', 0.75, 0.95, ['GERALD', { t: '2nd', italic: true, s: 0.8 }]);
@@ -2556,14 +2653,24 @@ export function buildManor(def: MapDef): MapView {
     cyl(cpg, 0, 0.7, 0, 0.36, 0.38, 0.28, M.copper, 16);
     cyl(cpg, 0, 0.98, 0, 0.36, 0.36, 0.03, M.oak, 16);
     bx(cpg, -0.15, 0.15, 0.5, 0.15, 0.4, 0.51, M.iron);
-    const dw = byLabel('Dumbwaiter');
-    const dg = grp((dw.min.x + dw.max.x) / 2, 0, dw.min.z, 'N', true);
-    bx(dg, -0.55, 0, 0, 0.55, 0.9, 0.5, M.oak);
-    bx(dg, -0.6, 0.9, 0.0, 0.6, 1.95, 0.02, M.oak);
-    bx(dg, -0.48, 0.95, 0.02, 0.48, 1.85, 0.03, M.soot);
-    bx(dg, -0.45, 0.95, 0.03, 0.45, 1.0, 0.5, M.walnut);
-    cyl(dg, 0.52, 0.9, 0.05, 0.01, 0.01, 1.05, mat('#c8b890', { rough: 1 }), 4);
-    signAt(dg, [{ t: 'DUMBWAITER', bold: true }, { t: 'NOT FOR COUSINS', c: '#8a1414' }], 0.6, 0.2, 0, 2.12, 0.02, SIGN.enamel);
+    // Where the dumbwaiter comes out, by way of the gravy: shut, until somebody is served.
+    const dg = dumbwaiterAt(byLabel('Dumbwaiter'), 'N', 0.13, 1, M.oak, mat('#8a5c30', { rough: 0.6 }), true);
+    signAt(dg, [{ t: 'DUMBWAITER', bold: true }, { t: 'NOT FOR COUSINS', c: '#8a1414' }], 0.62, 0.21, 0.08, 2.2, 0.186, SIGN.enamel);
+    signAt(dg, [{ t: 'RECEIVED TODAY', bold: true }, '1 ham, 1 goose', '2 cousins (returned)', { t: 'MIND THE GRAVY', c: '#ffd860' }], 0.46, 0.34, -0.86, 1.5, 0.05, SIGN.chalk);
+    {
+      // Gravy that has got out over the years: down the counter from the sill, and what it has come to on the floor.
+      const gm = gravyMaterial();
+      const run = (x: number, len: number, r: number): void => {
+        const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), gm);
+        c.position.set(x, HATCH.y0 - 0.03 - len / 2, 0.522);
+        c.scale.z = 0.5;
+        dg.add(c);
+        ball(dg, x, HATCH.y0 - 0.03 - len, 0.524, r * 1.35, gm, 1, 1.25, 0.6, 10);
+      };
+      run(-0.21, 0.27, 0.02); run(-0.13, 0.12, 0.016); run(0.16, 0.4, 0.018); run(0.24, 0.1, 0.022);
+      for (const [x, z, sx, sz] of [[-0.2, 0.36, 0.22, 0.13], [0.2, 0.4, 0.2, 0.1], [-0.02, 0.44, 0.24, 0.07]]) ball(dg, x, HATCH.y0, z, 1, gm, sx, 0.008, sz, 18);
+      for (const [x, z, sx, sz] of [[-0.21, 0.62, 0.19, 0.14], [-0.1, 0.72, 0.1, 0.07], [0.17, 0.6, 0.07, 0.05]]) ball(dg, x, 0.004, z, 1, gm, sx, 0.012, sz, 18);
+    }
     // The washing line: Grandpa's long johns, socks, a nightie.
     v.add(boxMesh(16.4, 2.38, -1.52, 20.2, 2.39, -1.5, mat('#e8e0d0', { rough: 1 })));
     const flannel = mat('#e8d0c0', { rough: 1 });
@@ -2634,6 +2741,9 @@ export function buildManor(def: MapDef): MapView {
     pendulum.add(bob);
     view.group.add(pendulum);
   }
+  const dumbwaiter = new DumbwaiterRig(dumbwaiterEnds, ropeTwist());
+  view.group.add(dumbwaiter.root);
+  view.dumbwaiter = dumbwaiter;
   // The fires' lights flicker around whatever the scene set them to this frame (it does not always reset them).
   const fireLights = [L.drawingFire, L.libraryFire].map((l) => ({ l, raw: l.intensity, set: -1 }));
   const rainMap = windows.emissiveMap as THREE.Texture;

@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Box, MapDef, MapId, Ramp } from '../../../../shared/map.js';
 import type { Vec3 } from '../../../../shared/types.js';
 import { boxGeo, mat, wallpaper } from '../materials.js';
+import type { DumbwaiterRig } from '../dumbwaiter.js';
 import { layoutLightmap, type LightmapLayout } from '../lightmap.js';
 
 export interface MapView {
@@ -34,6 +35,8 @@ export interface MapView {
    * with the Storm's state: `dark` while the power is out, `flash` during lightning.
    */
   tick?: (t: number, dt: number, sky: { dark: boolean; flash: boolean }) => void;
+  /** The moving parts of the house's dumbwaiter, if it has one. */
+  dumbwaiter?: DumbwaiterRig;
 }
 
 /** Turns a map's definition into its look. One per map, registered in render/map.ts. */
