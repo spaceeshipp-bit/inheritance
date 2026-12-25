@@ -38,9 +38,14 @@ const blend = (a: HandPose, b: HandPose, k: number): HandPose => ({ p: mix3(a.p,
 const w = (f: number, t: number, ph = 0): number => Math.sin(2 * Math.PI * f * t + ph);
 
 /** Leaning on the cane, which stands a little out to her right. */
-const ON_CANE: HandPose = { p: [0.42, 0.13, -0.24], f: [0.05, -0.45, -1], n: [-0.15, -1, 0.35], curl: HAND.grip };
+export const ON_CANE: HandPose = { p: [0.42, 0.13, -0.24], f: [0.05, -0.45, -1], n: [-0.15, -1, 0.35], curl: HAND.grip };
 /** The free hand, resting on her front. */
 const ON_FRONT: HandPose = { p: [-0.36, 0.12, -0.2], f: [0.55, -0.55, -0.5], n: [0.7, 0, 0.6], curl: HAND.rest };
+
+/** Her dances are recorded ones: which, and how fast (to the tune's beat). */
+export const DANCES: Partial<Record<EmoteId, { move: string; speed: number }>> = {
+  charleston: { move: 'charleston', speed: 0.81 }, 'the-twist': { move: 'twist', speed: 0.75 }, 'still-alive': { move: 'chicken', speed: 1 },
+};
 
 /** Nana. `t`: seconds into the emote; `clock`: seconds, for idling. */
 export function nanaPose(e: EmoteId | null, t: number, clock: number, c: CharSnap, still: boolean): CastPose {
@@ -60,21 +65,8 @@ export function nanaPose(e: EmoteId | null, t: number, clock: number, c: CharSna
       L: { p: [-0.12, 0.42, -0.42], f: [0.3, 1, 0.08], n: [1, -0.25, 0.25], curl: HAND.point }, R: ON_CANE,
       turn: t < 0.8 ? 0.5 * w(1.2, t) : 0, stoop: t < 0.8 ? 0 : 0.18, eyes: t < 0.8 ? 'sly' : 'kiss', mouth: t < 0.8 ? 'sly' : 'kiss',
     };
-    case 'charleston': {
-      // Hands swinging across, palms out, fingers spread.
-      const s = w(1.1, t);
-      return {
-        L: { p: [-0.36 + 0.14 * s, 0.26 + 0.1 * Math.abs(s), -0.3], f: [0.5 * s - 0.2, 0.6, -0.6], n: [0, 0.2, -1], curl: HAND.flat }, R: { p: [0.36 + 0.14 * s, 0.26 + 0.1 * Math.abs(s), -0.3], f: [0.5 * s + 0.2, 0.6, -0.6], n: [0, 0.2, -1], curl: HAND.grip },
-        cane: [0.8 * s, -0.3, -0.5], twist: 0.22 * s, turn: -0.15 * s, eyes: 'grin', mouth: 'grin',
-      };
-    }
-    case 'the-twist': {
-      const s = w(1.6, t);
-      return {
-        L: { p: [-0.38 + 0.08 * s, 0.2 + 0.07 * s, -0.3 + 0.08 * s], f: [0.2, 0.1, -1], n: [1, 0, 0], curl: HAND.fist }, R: { p: [0.38 + 0.08 * s, 0.2 - 0.07 * s, -0.3 - 0.08 * s], f: [-0.2, 0.1, -1], n: [-1, 0, 0], curl: HAND.fist },
-        cane: [0.35, -0.75, 0.5], twist: -0.35 * s, turn: 0.2 * s, eyes: w(0.4, t) > 0 ? 'grin' : 'blink', mouth: w(0.8, t) > 0 ? 'grin' : 'kiss',
-      };
-    }
+    case 'charleston': return { hook: true, eyes: 'grin', mouth: 'grin' };
+    case 'the-twist': return { hook: true, eyes: w(0.4, t) > 0 ? 'grin' : 'blink', mouth: w(0.8, t) > 0 ? 'grin' : 'kiss' };
     case 'slow-clap': {
       // Together on each second; an unimpressed look in between.
       const k = Math.abs(Math.sin(Math.PI * t)) ** 0.7, x = 0.02 + 0.17 * k;
@@ -88,11 +80,7 @@ export function nanaPose(e: EmoteId | null, t: number, clock: number, c: CharSna
       L: { p: [-0.26, 0.36 + 0.12 * step(0.1, 0.35, t) + 0.05 * Math.max(0, w(1.25, t)), -0.4], f: [0.08, 1, -0.1], n: [-0.1, 0.05, 1], curl: HAND.two }, R: ON_CANE,
       stoop: 0.1, turn: 0.08, eyes: 'cross', mouth: w(1.25, t) > 0 ? 'cross' : 'sly',
     };
-    case 'still-alive': return {
-      // Both fists up: the crowd goes wild.
-      L: { p: [-0.52, 0.58 + 0.05 * w(3, t), -0.16], f: [0.05, 1, 0], n: [0.3, 0, -1], curl: HAND.fist }, R: { p: [0.52, 0.6 - 0.05 * w(3, t), -0.16], f: [0, 0.6, -0.7], n: [-1, 0, 0], curl: HAND.fist },
-      cane: [0.45 * w(1.5, t), 1, -0.15], turn: 0.25 * w(0.75, t), stoop: -0.12, eyes: 'grin', mouth: 'grin',
-    };
+    case 'still-alive': return { hook: true, eyes: 'grin', mouth: 'grin' };
     case null: break;
     default: return { R: ON_CANE, L: ON_FRONT };
   }
@@ -102,7 +90,7 @@ export function nanaPose(e: EmoteId | null, t: number, clock: number, c: CharSna
   if (!still) return { R: ON_CANE };
   // Standing about: every so often, a small thing to do with the free hand.
   const cycle = 9, k = Math.floor(clock / cycle), u = clock % cycle;
-  if (u < 5.4) return { L: ON_FRONT, R: { ...ON_CANE, curl: tapping(clock) }, turn: 0.1 * w(0.09, clock), stoop: 0.05 };
+  if (u < 5.4) return { L: ON_FRONT, R: ON_CANE, turn: 0.1 * w(0.09, clock), stoop: 0.05 };
   const v = u - 5.4, hold = step(0, 0.6, v) - step(2.9, 3.6, v);
   const act: CastPose[] = [
     { L: { p: [-0.2, 0.34, -0.36], f: [0.6, 0.45, 0.3], n: [0.4, -0.2, 1], curl: HAND.pinch }, turn: -0.12 }, // straightens her pearls
@@ -112,11 +100,4 @@ export function nanaPose(e: EmoteId | null, t: number, clock: number, c: CharSna
   ];
   const a = act[k % act.length];
   return { ...a, L: blend(ON_FRONT, a.L!, hold), R: ON_CANE, turn: (a.turn ?? 0) * hold, stoop: mix(0.05, a.stoop ?? 0.05, hold), eyes: hold > 0.7 ? a.eyes : undefined, mouth: hold > 0.7 ? a.mouth : undefined };
-}
-
-/** Fingers drumming on the cane, now and then. */
-function tapping(clock: number): Curl {
-  if (clock % 9 < 2.6) return HAND.grip;
-  const tap = (ph: number): number => 0.86 - 0.4 * Math.max(0, w(1.6, clock, ph));
-  return [0.75, tap(0), tap(-0.7), tap(-1.4), tap(-2.1)];
 }

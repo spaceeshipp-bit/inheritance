@@ -7,6 +7,7 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
 |---|---|
 | `nana.glb`, `cane.glb`, `specs.glb` | The light models the game loads (26,000, 1,000 and 1,600 triangles) |
 | `nana-faces.webp` | Her swappable faces, 4 across and 2 down, in the order of `FACES` (`poses.ts`); the last is spare |
+| `nana-moves.bin`, `moves.ts` | Recorded movement (standing, walking, backing away, her dances), mixed by weight |
 | `poses.ts` | What her hands, head and face do in each gesture, and small things she does standing about |
 | `body.ts` | Loads the models and turns the game's joints into a pose for a full skeleton, fingers and all |
 
@@ -23,7 +24,11 @@ gestures. Off unless the address says `?look=cast`. Code: `client/src/render/cas
 5. **Faces:** photograph the model's head straight on without lighting, have Higgsfield change only the expression,
    and put the results on one sheet of 512-pixel cells. The game paints the chosen eyes and mouth over the head.
    The square photographed is `face` in `body.ts`.
-6. **Fit:** an entry in `DEFS` (`body.ts`) and its poses, then look: `npx tsx tests/e2e/castshots.ts out.jpg
+6. **Move:** `hyper3d retarget <rig id> --format glb --animation-preset human_000092 …` (ten at most; they come with
+   `hyper3d result <rig id> --retarget`, and cost nothing), then `npx tsx scripts/bake-moves.ts rig.glb
+   client/src/render/cast/nana-moves.bin stand=animation-0.glb …`. Nana's: stand 092, twist 066, charleston 009,
+   chicken 117, walk 088, back 259. Gestures are hands laid over these (`own` in `body.ts`), swinging to their places.
+7. **Fit:** an entry in `DEFS` (`body.ts`) and its poses, then look: `npx tsx tests/e2e/castshots.ts out.jpg
    "emote=blow-kiss&t=0.6" …`, `tests/e2e/castfilm.ts` for a film, `tests/e2e/clayshots.ts --look cast` in the house.
 
 ## Originals (in the owner's Hyper3D account)

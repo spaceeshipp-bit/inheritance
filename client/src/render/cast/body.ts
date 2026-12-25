@@ -8,7 +8,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { EmoteId } from '../../../../shared/emotes.js';
 import type { CharSnap } from '../../../../shared/types.js';
-import { FACES, HAND, nanaPose, type Curl, type FaceName, type HandPose } from './poses.js';
+import { Mix, Moves, Swing } from './moves.js';
+import { DANCES, FACES, HAND, ON_CANE as ON_CANE_POSE, nanaPose, type Curl, type FaceName, type HandPose } from './poses.js';
 
 export type CastKind = 'nana';
 type V3 = readonly [number, number, number];
@@ -28,7 +29,7 @@ const DEFS: Record<CastKind, Def> = {
 
 // ───────────────────────── loading ─────────────────────────
 
-interface Loaded { scene: THREE.Object3D; faces: THREE.Texture }
+interface Loaded { scene: THREE.Object3D; faces: THREE.Texture; moves: Moves }
 const bodies = new Map<CastKind, Loaded>();
 const things = new Map<'cane' | 'specs', THREE.Mesh>();
 let loading: Promise<void> | null = null;
@@ -38,9 +39,10 @@ export function loadCast(): Promise<void> {
   return (loading ??= (async () => {
     const L = new GLTFLoader();
     try {
-      const [nana, cane, specs, faces] = await Promise.all([
+      const [nana, cane, specs, faces, moves] = await Promise.all([
         L.loadAsync(new URL('./nana.glb', import.meta.url).href), L.loadAsync(new URL('./cane.glb', import.meta.url).href),
         L.loadAsync(new URL('./specs.glb', import.meta.url).href), new THREE.TextureLoader().loadAsync(new URL('./nana-faces.webp', import.meta.url).href),
+        fetch(new URL('./nana-moves.bin', import.meta.url).href).then((r) => r.arrayBuffer()),
       ]);
       faces.colorSpace = THREE.SRGBColorSpace;
       faces.anisotropy = 4;
@@ -51,7 +53,7 @@ export function loadCast(): Promise<void> {
         m.geometry.computeBoundingBox();
         things.set(k, m);
       }
-      bodies.set('nana', { scene: nana.scene, faces });
+      bodies.set('nana', { scene: nana.scene, faces, moves: new Moves(moves) });
     } catch (e) { console.warn('[cast] could not load, keeping the ordinary look:', e); }
   })());
 }
@@ -104,6 +106,9 @@ float castPainted = 0.0;`).replace('#include <map_fragment>', `#include <map_fra
 
 // ───────────────────────── the body ─────────────────────────
 
+/** How far a whole round of the recorded walk goes (model units), at the length she takes her steps. */
+const STRIDE = 0.87;
+
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const;
 /** Bones moved by hand, parents first. */
 const CORE = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] as const;
@@ -113,12 +118,16 @@ interface Arm {
   side: 1 | -1; clav: Bone; up: Bone; fore: Bone; hand: Bone; fingers: Finger[]; a: number; b: number;
   /** As modelled: which way the arm runs and its elbow points, the fingers and the palm. */
   restUp: THREE.Quaternion; restFore: THREE.Quaternion; restHand: THREE.Quaternion;
-  p: THREE.Vector3; f: THREE.Vector3; n: THREE.Vector3; mark: THREE.Object3D; pour: THREE.Object3D;
+  p: THREE.Vector3; f: THREE.Vector3; n: THREE.Vector3; swing: Swing;
+  /** How far the hand is doing something of its own (0: only what was recorded .. 1). */
+  own: number; mark: THREE.Object3D; pour: THREE.Object3D;
 }
-interface Leg { side: 1 | -1; up: Bone; low: Bone; foot: Bone }
+interface Leg { side: 1 | -1; up: Bone; low: Bone; foot: Bone; toe: Bone }
 interface JointNow { rx: number; rz: number }
 export interface CastFrame {
   c: CharSnap; dt: number; emote: EmoteId | null; emoteT: number; mouth: number; holding: boolean; limp: boolean;
+  /** The character's own scale. */
+  scale: number;
   joints: Record<'armL' | 'armR' | 'legL' | 'legR' | 'head', JointNow>;
 }
 
@@ -180,7 +189,14 @@ export class CastBody {
       }
     });
     // Whatever holds the hips stays put: remember how it is turned.
-    this.base = this.bones.get('Hips')!.o.parent!.getWorldQuaternion(new THREE.Quaternion());
+    const hips = this.bones.get('Hips')!;
+    this.base = hips.o.parent!.getWorldQuaternion(new THREE.Quaternion());
+    this.hipsIn = hips.o.parent!.matrixWorld.clone().invert();
+    this.k = k;
+    this.floor = -hipY * k + b.min.y * k;
+    this.moves = src.moves;
+    this.mix = new Mix(this.moves.bones.length);
+    this.moves.bones.forEach((n, i) => this.recorded.set(n, this.mix.turns[i]));
     for (const s of skins) {
       const m = (s.material as THREE.MeshStandardMaterial).clone();
       matte(m);
@@ -212,9 +228,11 @@ export class CastBody {
       this.arms.push({
         side, clav: B(`${S}Shoulder`), up, fore, hand, fingers, a: up.at.distanceTo(fore.at), b: fore.at.distanceTo(hand.at),
         restUp: this.frame(this.a.subVectors(fore.at, up.at), back, new THREE.Quaternion()), restFore: this.frame(this.a.subVectors(hand.at, fore.at), back, new THREE.Quaternion()), restHand: this.frame(f, n, new THREE.Quaternion()),
-        p: hand.at.clone(), f: f.clone(), n: n.clone(), mark, pour,
+        p: hand.at.clone(), f: f.clone(), n: n.clone(), swing: null as unknown as Swing, own: 1, mark, pour,
       });
-      this.legs.push({ side, up: B(`${S}UpLeg`), low: B(`${S}Leg`), foot: B(`${S}Foot`) });
+      const arm = this.arms[this.arms.length - 1];
+      arm.swing = new Swing(arm.p);
+      this.legs.push({ side, up: B(`${S}UpLeg`), low: B(`${S}Leg`), foot: B(`${S}Foot`), toe: B(`${S}ToeBase`) });
     }
     this.neck.add(this.headFit);
     const pourHead = new THREE.Group(), pourBody = new THREE.Group();
@@ -250,6 +268,20 @@ export class CastBody {
     }
   }
   private base: THREE.Quaternion;
+  private hipsIn: THREE.Matrix4;
+  private k: number;
+  /** Where the floor is, below the hips. */
+  private floor: number;
+  private moves: Moves;
+  private mix: Mix;
+  /** What was recorded, bone by bone, as mixed this frame. */
+  private recorded = new Map<string, THREE.Quaternion>();
+  /** How much of each movement is in the mix, and how far through each is. */
+  private parts = { stand: 1, walk: 0, back: 0, dance: 0 };
+  private step = 0;
+  private dance: string | null = null;
+  private danceT = 0;
+  private loose = 0;
 
   /** The turn that takes -Y to `dir` with +Z as near as may be to `side`. */
   private frame(dir: THREE.Vector3, side: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
@@ -274,39 +306,102 @@ export class CastBody {
   }
 
   pose(f: CastFrame): void {
-    const { c, dt } = f, k = 1 - Math.exp(-dt * 12);
+    const { c, dt } = f, k = 1 - Math.exp(-dt * 9), P = this.parts, J = f.joints;
     this.clock += dt;
-    const speed = Math.hypot(c.vel.x, c.vel.z), walk = Math.min(1, speed / 2.2), still = speed < 0.3 && !f.limp && !f.holding && c.charge <= 0 && c.plant <= 0;
+    // Which way they are going, by their own lights: ahead is -Z.
+    const speed = Math.hypot(c.vel.x, c.vel.z), ahead = -(c.vel.x * Math.sin(c.yaw) + c.vel.z * Math.cos(c.yaw)), still = speed < 0.3 && !f.limp && !f.holding && c.charge <= 0 && c.plant <= 0;
+    const dance = f.emote && !f.limp ? DANCES[f.emote] ?? null : null, going = Math.min(1, speed / 0.7);
+    if (dance) { if (dance.move !== this.dance) this.dance = dance.move; this.danceT = f.emoteT * dance.speed; }
+    P.dance += ((dance ? 1 : 0) - P.dance) * k;
+    P.walk += ((ahead >= -0.3 * speed ? going : 0) - P.walk) * k;
+    P.back += ((ahead < -0.3 * speed ? going : 0) - P.back) * k;
+    this.loose += ((f.limp ? 1 : 0) - this.loose) * (1 - Math.exp(-dt * 14));
+    // The feet keep pace with the ground.
+    const M = this.moves, stride = STRIDE * this.k * f.scale;
+    this.step = (this.step + (Math.min(speed, 4.5) * dt) / stride) % 1;
+    this.mix.clear();
+    const rest = 1 - P.dance;
+    M.add('stand', this.clock, Math.max(0.001, 1 - P.walk - P.back) * rest, this.mix);
+    M.add('walk', this.step * M.secs('walk'), P.walk * rest, this.mix);
+    M.add('back', this.step * M.secs('back'), P.back * rest, this.mix);
+    if (this.dance) M.add(this.dance, this.danceT, P.dance, this.mix);
+    this.mix.done();
+
     const want = f.limp ? {} : nanaPose(f.emote, f.emoteT + 0.07, /* the hands ease in, a little late */ this.clock, c, still);
-    this.turn += ((want.turn ?? 0) - this.turn) * k;
-    this.twist += ((want.twist ?? 0) - this.twist) * k;
-    this.stoop += ((want.stoop ?? 0.05) - this.stoop) * k;
-    const J = f.joints, sway = f.limp ? 0 : J.legL.rx;
-    // Hips to head: a waddle, a breath, the stoop and the twist shared out along the spine.
-    const breath = Math.sin(this.clock * 1.6) * 0.012;
-    this.set(this.bone('Hips'), this.q1.setFromEuler(this.eul.set(0, sway * 0.18, sway * 0.12)));
-    for (const [n, s] of [['Spine', 0.34], ['Spine1', 0.67], ['Spine2', 1]] as const) this.set(this.bone(n), this.q1.setFromEuler(this.eul.set(-this.stoop * s - breath * s, this.twist * s - sway * 0.12 * s, -sway * 0.05 * s)));
+    const slow = 1 - Math.exp(-dt * 7);
+    this.turn += ((want.turn ?? 0) - this.turn) * slow;
+    this.twist += ((want.twist ?? 0) - this.twist) * slow;
+    this.stoop += ((want.stoop ?? 0.05) - this.stoop) * slow;
+    // Hips to head: what was recorded, and on top of it an old back, and whatever the gesture asks.
+    const H = this.bone('Hips'), free = 1 - this.loose, bend = this.stoop + 0.06 * rest;
+    this.set(H, this.src('Hips', this.eul.set(0, 0, 0)));
+    H.now.copy(H.at).addScaledVector(this.mix.hips, this.k * free);
+    H.o.position.copy(H.now).applyMatrix4(this.hipsIn);
+    for (const [n, s] of [['Spine', 0.34], ['Spine1', 0.67], ['Spine2', 1]] as const) this.set(this.bone(n), this.src(n, this.eul.set(0, 0, 0)).premultiply(this.q2.setFromEuler(this.eul2.set(-bend * s * free, this.twist * s * free, 0))));
     const head = this.bone('Head');
-    for (const [n, s] of [['Neck', 0.5], ['Head', 1]] as const) this.set(this.bone(n), this.q1.setFromEuler(this.eul.set(J.head.rx * s - this.stoop * 0.4 * (1 - s), this.turn * s, (J.head.rz + sway * 0.05) * s)));
+    // (The recorded head nods along with the body; she keeps hers steadier than that, and looks where she is going.)
+    for (const [n, s] of [['Neck', 0.5], ['Head', 1]] as const) this.set(this.bone(n), this.src(n, this.eul.set(J.head.rx * s, 0, J.head.rz * s)).premultiply(this.q2.setFromEuler(this.eul2.set((J.head.rx * s - bend * 0.35 * (1 - s)) * free, this.turn * s * free, J.head.rz * s * free))));
     // CharacterModel's own head joint goes where the real one is, for the halo, tags, glasses and gravy.
     this.neck.position.copy(this.bone('Neck').now);
     this.neck.quaternion.copy(head.d);
 
-    for (const A of this.arms) this.poseArm(A, f, A.side < 0 ? want.L : want.R, walk, k);
     for (const L of this.legs) {
       const j = L.side < 0 ? J.legL : J.legR, r = Math.max(-0.5, Math.min(0.6, j.rx)) * 0.75;
-      this.set(L.up, this.q1.setFromEuler(this.eul.set(r, 0, j.rz * 0.5)));
-      const bend = f.limp ? 0.25 : Math.max(0, r) * 0.9 + 0.02;
-      this.set(L.low, this.q1.setFromEuler(this.eul.set(r - bend, 0, j.rz * 0.4)));
-      this.set(L.foot, this.q1.setFromEuler(this.eul.set(f.limp ? r - 0.4 : (r - bend) * 0.4, 0, 0)));
+      this.set(L.up, this.src(L.up.o.name, this.eul.set(r, 0, j.rz * 0.5)));
+      this.set(L.low, this.src(L.low.o.name, this.eul.set(r - 0.25, 0, j.rz * 0.4)));
+      this.set(L.foot, this.src(L.foot.o.name, this.eul.set(r - 0.4, 0, 0)));
+      this.set(L.toe, this.src(L.toe.o.name, this.eul.set(r - 0.4, 0, 0)));
     }
-    if (this.cane) this.poseCane(f, want.cane, k, !!want.hook);
+    if (this.cane) this.stick(f, going, dt);
+    for (const A of this.arms) {
+      let h = A.side < 0 ? want.L : want.R;
+      if (h && A.side > 0 && this.cane && !want.hook && !want.cane && h === ON_CANE_POSE) h = this.onStick;
+      this.poseArm(A, f, h, dt, h === this.onStick);
+    }
+    if (this.cane) this.poseCane(f, want.cane, k, !!want.hook, !!dance);
     this.act(f, want.eyes ?? 'plain', want.mouth ?? 'plain');
   }
+  private eul2 = new THREE.Euler();
+  private qs = new THREE.Quaternion();
+  private ql = new THREE.Quaternion();
+  /** A bone's turn as recorded, giving way to `limp` as the body goes loose. */
+  private src(n: string, limp: THREE.Euler): THREE.Quaternion {
+    const q = this.qs.copy(this.recorded.get(n)!);
+    return this.loose > 0.001 ? q.slerp(this.ql.setFromEuler(limp), this.loose) : q;
+  }
+
+  /**
+   * The stick's foot: planted while she stands and through most of a stride,
+   * then lifted on to the next place. The hand goes where the top of it is.
+   */
+  private foot = new THREE.Vector3(0.42, 0, -0.26);
+  private onStick: HandPose = { ...ON_CANE_POSE };
+  private stick(f: CastFrame, going: number, dt: number): void {
+    const u = (this.step + 0.1) % 1, reach = 0.44 * going, back = this.parts.back > this.parts.walk ? -1 : 1;
+    const down = u < 0.62, v = down ? u / 0.62 : (u - 0.62) / 0.38, e = v * v * (3 - 2 * v);
+    const z = -0.24 + back * reach * (down ? v - 0.5 : 0.5 - e), lift = down ? 0 : Math.sin(Math.PI * v) * 0.07 * going;
+    const K = 1 - Math.exp(-dt * (going > 0.2 ? 30 : 8));
+    this.foot.x += (0.43 - this.foot.x) * K; this.foot.z += (z - this.foot.z) * K; this.foot.y = this.floor + lift;
+    // The top leans back over the hand, and dips a little with her weight.
+    const L = DEFS[this.kind].cane!, top = this.a.set(0.4 + this.bone('Spine2').now.x * 0.4, 0, -0.24 + (this.foot.z + 0.24) * 0.3), dx = top.x - this.foot.x, dz = top.z - this.foot.z;
+    top.y = this.foot.y + Math.sqrt(Math.max(0.1, L * L - dx * dx - dz * dz));
+    this.caneTop.copy(top);
+    this.caneWant.subVectors(this.foot, top).normalize();
+    // (The palm sits on the handle: ‘mark’, below, is this far from the wrist.)
+    const [fx, fy, fz] = ON_CANE_POSE.f, [nx, ny, nz] = ON_CANE_POSE.n, fl = Math.hypot(fx, fy, fz), nl = Math.hypot(nx, ny, nz);
+    this.onStick = { ...ON_CANE_POSE, p: [top.x - (fx / fl) * 0.085 - (nx / nl) * 0.03, top.y - (fy / fl) * 0.085 - (ny / nl) * 0.03, top.z - (fz / fl) * 0.085 - (nz / nl) * 0.03], curl: f.emote || going > 0.1 ? ON_CANE_POSE.curl : this.onStick.curl };
+  }
+  private caneTop = new THREE.Vector3();
+  private caneWant = new THREE.Vector3(0, -1, 0);
   private bone(n: (typeof CORE)[number]): Bone { return this.bones.get(n)!; }
 
-  private poseArm(A: Arm, f: CastFrame, h: HandPose | undefined, walk: number, k: number): void {
-    const { c } = f, s = A.side, j = s < 0 ? f.joints.armL : f.joints.armR, chest = this.bone('Spine2');
+  private poseArm(A: Arm, f: CastFrame, h: HandPose | undefined, dt: number, onStick: boolean): void {
+    const { c } = f, s = A.side, k = 1 - Math.exp(-dt * 11), j = s < 0 ? f.joints.armL : f.joints.armR, chest = this.bone('Spine2'), chain = [A.clav, A.up, A.fore, A.hand];
+    // As recorded, first; the hand's own business (if any) is laid over it.
+    const busy = f.limp || f.holding || c.charge > 0 || c.plant > 0 || !!h || Math.abs(j.rx) > 0.9;
+    A.own += ((busy ? 1 : 0) - A.own) * (1 - Math.exp(-dt * (f.limp ? 30 : 7)));
+    chain.forEach((b, i) => { this.set(b, this.qs.copy(this.recorded.get(b.o.name)!)); this.was[i].copy(b.d); });
+    if (A.own < 0.02) { A.p.copy(A.hand.now); A.swing.still(); A.f.copy(this.a.subVectors(A.fingers[2].bones[0].at, A.hand.at).normalize().applyQuaternion(A.hand.d)); this.palm(A).applyQuaternion(A.hand.d); }
     this.set(A.clav, chest.d);
     this.place(A.up);
     const reach = (A.a + A.b) * 0.985;
@@ -321,9 +416,9 @@ export class CastBody {
     else if (h) {
       to.set(h.p[0], h.p[1], h.p[2]);
       [fx, fy, fz] = h.f; [nx, ny, nz] = h.n; shape = h.curl;
-      if (!f.emote && s > 0 && walk > 0) { const g = f.joints.legL.rx; to.z -= g * 0.22; to.y += Math.max(0, g) * 0.07; } // the cane goes with the far foot
+      if (!onStick) to.addScaledVector(this.b.subVectors(chest.now, chest.at), 0.8); // it goes where she does
     }
-    if (f.limp) A.p.copy(to); else A.p.lerp(to, k);
+    if (f.limp || (onStick && A.own > 0.97 && A.p.distanceTo(to) < 0.05)) { A.p.copy(to); A.swing.still(); } else A.swing.to(to.x, to.y, to.z, dt);
     // The shoulder follows a hand that goes far, forward and up.
     const d0 = this.b.subVectors(A.p, A.up.now), far = Math.max(0, Math.min(1, (d0.length() / reach - 0.72) / 0.4));
     if (far > 0 && !f.limp) {
@@ -352,17 +447,24 @@ export class CastBody {
     if (half > Math.PI / 2) half -= Math.PI; else if (half < -Math.PI / 2) half += Math.PI;
     this.set(A.fore, this.q4.setFromAxisAngle(along, half * 1.1).multiply(fore));
     this.set(A.hand, hand);
+    if (A.own < 0.995) chain.forEach((b, i) => { this.ql.copy(b.d); this.set(b, this.qs.copy(this.was[i]).slerp(this.ql, A.own)); });
+    hand.copy(A.hand.d);
     A.fingers.forEach((F, i) => {
       F.curl += (shape[i] - F.curl) * Math.min(1, k * 1.3);
       let sum = 0;
       F.bones.forEach((b, n) => { sum += F.curl * (i === 0 ? [0.35, 0.55, 0.7][n] : [1.45, 1.6, 1.0][n]); this.set(b, this.q1.copy(hand).multiply(this.q2.setFromAxisAngle(F.axis, sum))); });
     });
     // In the palm, for things held; and down the upper arm, for gravy.
-    A.mark.quaternion.copy(this.frame(this.b.copy(A.f).normalize(), this.d2.copy(A.n), this.q1));
-    A.mark.position.copy(A.hand.now).addScaledVector(this.b.copy(A.f).normalize(), 0.085).addScaledVector(this.d2.copy(A.n).normalize(), 0.03);
+    const mf = this.mf.set(0, -1, 0).applyQuaternion(A.restHand).applyQuaternion(A.hand.d), mn = this.palmNow.set(0, 0, 1).applyQuaternion(A.restHand).applyQuaternion(A.hand.d);
+    A.mark.quaternion.copy(this.frame(this.b.copy(mf), this.d2.copy(mn), this.q1));
+    A.mark.position.copy(A.hand.now).addScaledVector(mf, 0.085).addScaledVector(mn, 0.03);
     A.pour.position.copy(S);
     A.pour.quaternion.copy(this.frame(this.a.subVectors(elbow, S), poleNow, this.q1));
   }
+  private was = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+  private mf = new THREE.Vector3();
+  private palmNow = new THREE.Vector3();
+  private palm(A: Arm): THREE.Vector3 { return A.n.set(0, 0, 1).applyQuaternion(A.restHand); }
   private elbow = new THREE.Vector3();
   private wrist = new THREE.Vector3();
   private pole3 = new THREE.Vector3();
@@ -370,15 +472,18 @@ export class CastBody {
   private q4 = new THREE.Quaternion();
 
   private hook = 0;
-  private poseCane(f: CastFrame, dir: V3 | undefined, k: number, hook: boolean): void {
+  private poseCane(f: CastFrame, dir: V3 | undefined, k: number, hook: boolean, dance: boolean): void {
+    if (dance) hook = true; // (over the arm, and mind your heads)
     const A = this.arms[1], c = f.c, swung = !f.limp && !f.emote && f.joints.armR.rx > 0.9;
     const d = this.a;
     if (dir) d.set(...dir);
-    else if (f.limp || c.charge > 0 || swung) d.copy(A.f);
-    else d.set(0.03, -1, -0.02);
-    this.caneDir.lerp(d.normalize(), f.limp ? 1 : k).normalize();
+    else if (f.limp || c.charge > 0 || swung) d.copy(this.mf.set(0, -1, 0).applyQuaternion(A.restHand).applyQuaternion(A.hand.d));
+    else if (hook) d.set(0.03, -1, -0.02);
+    else d.copy(this.caneWant);
+    const held = d.equals(this.caneWant);
+    this.caneDir.lerp(d.normalize(), f.limp || (held && this.caneDir.angleTo(d) < 0.12) ? 1 : k).normalize();
     // The crook runs along the palm: across the fingers.
-    this.cane!.quaternion.copy(this.frame(this.caneDir, this.d2.copy(A.f).negate(), this.q1));
+    this.cane!.quaternion.copy(this.frame(this.caneDir, this.d2.copy(this.mf.set(0, -1, 0).applyQuaternion(A.restHand).applyQuaternion(A.hand.d)).negate(), this.q1));
     this.hook += ((hook ? 1 : 0) - this.hook) * k;
     this.cane!.position.copy(A.mark.position);
     if (this.hook > 0.01) this.cane!.position.lerp(this.b.lerpVectors(A.fore.now, A.hand.now, 0.55).add(this.d2.set(0, 0.055, 0)), this.hook);

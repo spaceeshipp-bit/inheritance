@@ -12,7 +12,7 @@ import { bandPatternIndex, bandPatternTexture, blobMaterial, boxGeo, mat } from 
 import { makeItem } from './items.js';
 import { EmoteRig, emotePose, type BodyPose } from './emotes.js';
 import { GravyClock, GravyCoat, dryness } from './gravy.js';
-import type { EmoteId } from '../../../shared/emotes.js';
+import { EMOTES, type EmoteId } from '../../../shared/emotes.js';
 import { clay } from './clay/look.js';
 import { ClayPuppet, bandMaterial, type PuppetKind } from './clay/puppet.js';
 import { cast } from './cast/look.js';
@@ -533,7 +533,7 @@ export class CharacterModel {
       }
       j.obj.rotation.set(j.rx, 0, j.rz);
     }
-    this.puppet?.pose({ c, dt, emote: this.emoteId, emoteT: this.emoteClock, mouth: f.mouth, holding: f.holding, limp: floppy, joints: J });
+    this.puppet?.pose({ c, dt, emote: this.emoteId, emoteT: this.emoteClock, mouth: f.mouth, holding: f.holding, limp: floppy, scale: s, joints: J });
     this.shadow.visible = f.degrade !== 'shapes';
     this.shadow.position.set(0, 0.012, 0);
     this.shadow.scale.setScalar((0.95 + lying * 0.6) * s);
@@ -576,7 +576,9 @@ export class CharacterModel {
     }
     const want = this.emWant, now = this.emNow;
     if (id) emotePose(id, this.emoteClock, this.joints, want);
-    else { want.leanX = this.leanG.rotation.x; want.leanZ = 0; want.bob = 0; want.spin = 0; }
+    // (A recorded body does its own bobbing and swaying.)
+    if (id && this.puppet instanceof CastBody) { const dance = EMOTES[id].kind === 'dance'; want.leanX *= dance ? 0 : 0.4; want.leanZ *= dance ? 0 : 0.4; want.bob = 0; want.spin = 0; }
+    if (!id) { want.leanX = this.leanG.rotation.x; want.leanZ = 0; want.bob = 0; want.spin = 0; }
     if (floppy) { now.leanX = this.leanG.rotation.x; now.leanZ = 0; now.bob = 0; now.spin = 0; }
     else {
       const k = damp(id ? 14 : 10, dt);
