@@ -115,6 +115,15 @@ function loadToken(room: string): SavedToken | null {
     return t.room === room ? t : null;
   } catch { return null; }
 }
+/**
+ * The name this tab last joined `room` under, if its rejoin token is still
+ * saved: a reload of `?room=CODE` goes straight back to that seat. Null when
+ * nothing is saved for the room or the browser blocks storage.
+ */
+export function savedSeat(room: string): { name: string } | null {
+  const t = loadToken(room.trim().toUpperCase());
+  return t && typeof t.name === 'string' && t.name && typeof t.token === 'string' && t.token ? { name: t.name } : null;
+}
 function saveToken(t: SavedToken | null): void {
   try {
     if (t) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(t));

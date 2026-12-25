@@ -33,7 +33,7 @@ button, input { font: inherit; }
 /* Centred when it fits; when it does not (a short window), it starts at the top and the screen scrolls: never clipped. */
 .screen > .card { margin: auto; }
 .card { background: rgba(28, 19, 13, 0.9); border: 1px solid var(--panel-border); border-radius: 14px; padding: 26px 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
-.title-card { width: 440px; text-align: center; }
+.title-card { width: min(440px, 100%); text-align: center; }
 .logo { font-family: var(--serif); font-size: 52px; margin: 0 0 4px; color: var(--gold); letter-spacing: 1px; font-weight: normal; text-shadow: 0 2px 0 #000; }
 .tagline { color: var(--muted); font-style: italic; font-family: var(--serif); margin-bottom: 22px; }
 .field { display: flex; flex-direction: column; text-align: left; gap: 4px; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
@@ -77,8 +77,59 @@ button, input { font: inherit; }
 .start-note { color: var(--muted); font-size: 13px; margin-top: 6px; min-height: 18px; }
 .start-note.warn { color: var(--warn); }
 .host-box .err { margin-top: 4px; min-height: 0; }
-.invite-box { display: flex; flex-direction: column; gap: 4px; margin: -2px 0 12px; font-size: 13px; color: var(--warn); }
-.invite-in { font-size: 14px; padding: 6px 10px; font-family: monospace; }
+/* The invite: the link and its copy button, open while you are alone in the lobby. */
+.invite-box { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; padding: 12px 14px; background: rgba(214, 178, 90, 0.1); border: 1px solid var(--panel-border); border-radius: 10px; }
+.invite-lead { font-family: var(--serif); font-size: 17px; color: var(--text); }
+.invite-row { display: flex; gap: 10px; align-items: stretch; }
+.invite-in { flex: 1; min-width: 0; font-size: 15px; padding: 8px 12px; font-family: monospace; }
+.invite-copy { flex: none; min-width: 112px; }
+.invite-said { color: var(--good); font-size: 13px; min-height: 18px; }
+.invite-said.failed { color: var(--warn); }
+.invite-reach { color: var(--warn); font-size: 13px; }
+.lobby-news { color: var(--good); font-family: var(--serif); font-style: italic; font-size: 15px; margin-right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lobby-screen .btn:focus-visible, .title-card .btn:focus-visible, .link-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* The invitation (a friend's link): the title card as a card from the family solicitor. */
+.title-card.invited { width: min(480px, 100%); padding: 26px 34px 22px; background: linear-gradient(#f8eed6, #e8d3a0); color: var(--ink); border: 1px solid #b89a5a; border-radius: 6px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.7), inset 0 0 40px rgba(140,100,40,0.3), inset 0 0 0 5px #f4e7c8, inset 0 0 0 6px rgba(138,106,58,0.55); }
+.title-card.invited .logo { font-size: 30px; color: #6a4a20; text-shadow: none; letter-spacing: 5px; text-transform: uppercase; margin-bottom: 10px; }
+.invitation-line { font-family: var(--serif); font-style: italic; font-size: 25px; line-height: 1.2; color: #2b1d12; text-wrap: balance; }
+.invitation-sub { font-family: var(--serif); font-size: 15px; line-height: 1.4; color: #5a4020; margin: 10px auto 0; max-width: 360px; text-wrap: balance; }
+.invitation-room { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 16px 0 14px; color: #6a5030; font-size: 12px; text-transform: uppercase; letter-spacing: 2px; }
+.invitation-room::before, .invitation-room::after { content: ''; flex: 1; height: 1px; background: rgba(106, 74, 32, 0.4); }
+.invitation-code { font-family: monospace; font-size: 26px; letter-spacing: 6px; margin-right: -6px; color: #2b1d12; font-weight: 700; }
+.title-card.invited .field { color: #5a4020; font-size: 13px; }
+.title-card.invited .text-in { background: #fffaf0; box-shadow: inset 0 0 0 1px #b89a5a; font-size: 19px; padding: 11px 13px; }
+.title-card.invited .text-in:focus { box-shadow: inset 0 0 0 1px #8a6a3a, 0 0 0 3px rgba(138, 106, 58, 0.45); }
+.title-card.invited .btn.primary { background: linear-gradient(#4a3020, #2e1c10); color: #f6e6bd; border-color: #2b1d12; font-family: var(--serif); font-size: 19px; padding: 13px 14px; letter-spacing: 0.5px; }
+.title-card.invited .btn.primary:hover { filter: brightness(1.2); }
+.title-card.invited .btn:focus-visible, .title-card.invited .link-btn:focus-visible { outline-color: #6a4a20; }
+.invitation-notes { text-align: left; font-size: 13px; line-height: 1.45; color: #5a4020; margin-top: 14px; }
+.invitation-desk { margin-top: 10px; padding: 9px 11px; border-radius: 6px; background: rgba(138, 40, 20, 0.1); border: 1px solid rgba(138, 40, 20, 0.35); color: #6a2414; }
+.title-card.invited .err { color: #a3241a; font-weight: 600; min-height: 0; }
+.title-card.invited .err:empty { display: none; }
+.title-card.invited .net-note { color: #6a4a20; }
+.title-card.invited .btn.ghost { color: var(--ink); border-color: rgba(106, 74, 32, 0.5); }
+.title-card.invited .btn.ghost:hover { background: rgba(106, 74, 32, 0.12); }
+.title-card.invited .elsewhere { background: rgba(106, 74, 32, 0.1); border-color: rgba(106, 74, 32, 0.4); }
+.title-card.invited .elsewhere-title { color: #5a3a1a; }
+.title-card.invited .elsewhere-text { color: #5a4020; }
+.link-btn { display: block; width: 100%; margin-top: 14px; padding: 4px; background: none; border: 0; color: #6a5030; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-wrap: balance; }
+.link-btn:hover { color: var(--ink); }
+@media (max-width: 560px), (max-height: 600px) {
+  .title-card.invited { padding: 18px 22px 16px; }
+  .title-card.invited .logo { font-size: 22px; margin-bottom: 6px; }
+  .invitation-line { font-size: 21px; }
+  .invitation-sub { font-size: 14px; margin-top: 6px; }
+  .invitation-room { margin: 10px 0 8px; }
+  .invitation-notes { margin-top: 10px; }
+  .link-btn { margin-top: 8px; }
+}
+@media (max-width: 560px) {
+  .invite-row { flex-wrap: wrap; }
+  .invite-in { flex-basis: 100%; }
+  .invite-copy { flex: 1; }
+}
 .mic-box { border-top: 1px solid rgba(255,255,255,0.08); margin-top: 12px; padding-top: 6px; }
 .map-pick { border-top: 1px solid rgba(255,255,255,0.08); margin-top: 14px; padding-top: 6px; }
 .map-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }

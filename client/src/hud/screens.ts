@@ -3,12 +3,16 @@
 // The lobby also shows a match that is already running to players who are not
 // in it (joined mid-match, replaced, back too late): its phase, time left and
 // the live will. The title shows connection progress and "open in another tab".
+// A friend's link (?room=CODE) turns the title card into an invitation: the
+// room, one field, one button (src/invite.ts has the rules and the words).
+// While you are alone in the lobby the invite link is the first thing in it.
 import { key } from '../../../shared/controls.js';
 import { saying } from './keycaps.js';
 import { MAPS, MAP_IDS, type MapId } from '../../../shared/map.js';
 import { MAX_PLAYERS, MIN_PLAYERS, VISITS } from '../../../shared/constants.js';
 import type { MatchInProgress } from '../../../shared/protocol.js';
 import type { MatchOptions } from '../../../shared/types.js';
+import { arrivalLine, arrivals, hostReach, inviteUrl, needsDesk, reachNote, refusalAdvice, ROOM_RE } from '../invite.js';
 import type { NetStatus } from '../net.js';
 import type { LobbyMsg } from '../state.js';
 import { el, fmtTime, setStyle, setText, show } from '../util.js';
@@ -28,9 +32,21 @@ export interface ScreenHandlers {
   leave(): void;
   /** "Play here instead": take this game's seat back from the other tab. */
   reclaim(): void;
+  /** A friend walked into the lobby (the doorbell). */
+  arrived?(): void;
 }
 
-const ROOM_RE = /^[A-HJ-NP-Z2-9]{5}$/;
+/** True on a phone or tablet with nothing to play with: touch only, no mouse, no controller seen. */
+function touchOnly(): boolean {
+  try {
+    const pads = typeof navigator.getGamepads === 'function' ? [...navigator.getGamepads()].some((g) => !!g) : false;
+    return needsDesk({
+      finePointer: window.matchMedia('(any-pointer: fine)').matches,
+      coarsePointer: window.matchMedia('(any-pointer: coarse)').matches,
+      gamepad: pads,
+    });
+  } catch { return false; }
+}
 
 /** One line on the running match for someone waiting in the lobby; `left` = seconds left in its phase. */
 export function describeInProgress(ip: MatchInProgress, left: number): string {
@@ -116,6 +132,16 @@ export function inProgressWill(ip: MatchInProgress): { id: string; name: string;
 export class Screens {
   readonly root: HTMLElement;
   private title = el('div', 'screen title-screen');
+  private titleCard = el('div', 'card title-card');
+  /** The room a friend's link invited us to; null on the ordinary title screen. */
+  private invite: string | null = null;
+  private inviteHead = el('div', 'invitation');
+  private inviteCode = el('span', 'invitation-code');
+  private inviteNotes = el('div', 'invitation-notes');
+  private deskNote = el('div', 'invitation-desk', 'This game is played at a computer, with a keyboard and mouse or a controller. A phone or tablet can come in and listen, but cannot walk about: open this link at a desk when you can.');
+  private decline = el('button', 'link-btn', 'Not your family? Start a room, use another code, or practise alone.');
+  /** What the ordinary title shows and the invitation does not. */
+  private titleOnly: HTMLElement[] = [];
   private lobby = el('div', 'screen lobby-screen');
   private nameIn = el('input', 'text-in');
   private roomIn = el('input', 'text-in code');
@@ -125,6 +151,8 @@ export class Screens {
   private netText = el('span', '');
   private elsewhere = el('div', 'elsewhere');
   private err = el('div', 'err');
+  /** The last error as it came (before the invitation reworded it). */
+  private lastErr = '';
   private roomCode = el('div', 'room-code');
   private players = el('div', 'players');
   private willing = el('input');
@@ -138,9 +166,22 @@ export class Screens {
   private mapButtons = new Map<string, HTMLButtonElement>();
   private startBtn = el('button', 'btn primary', 'Start the visit');
   private startNote = el('div', 'start-note');
-  /** The invite link, shown to copy by hand when the browser would not copy it. */
+  /** The invite: the link itself and its copy button, open while you are alone (or the browser would not copy). */
   private inviteBox = el('div', 'invite-box');
+  private inviteLead = el('div', 'invite-lead');
   private inviteIn = el('input', 'text-in invite-in');
+  private inviteCopy = el('button', 'btn primary invite-copy', 'Copy link');
+  private inviteSaid = el('div', 'invite-said');
+  private inviteReach = el('div', 'invite-reach');
+  private headCopy = el('button', 'btn small', 'Copy invite link');
+  /** The browser would not copy: keep the link on show whoever is here. */
+  private inviteStuck = false;
+  private saidTimer: ReturnType<typeof setTimeout> | undefined;
+  /** "Bertie has arrived." */
+  private news = el('div', 'lobby-news');
+  private newsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The humans in the lobby at the last update, and the room they were in. */
+  private seen: { room: string; players: LobbyMsg['players'] } | null = null;
   private hostBox = el('div', 'host-box');
   private micFill = el('div', 'mic-fill');
   private micText = el('div', 'mic-text', 'Microphone: not started');
@@ -164,9 +205,19 @@ export class Screens {
   }
 
   private buildTitle(): void {
-    const card = el('div', 'card title-card');
+    const card = this.titleCard;
     card.appendChild(el('h1', 'logo', 'Inheritance'));
-    card.appendChild(el('div', 'tagline', 'Flatter Grandma to her face. Sabotage your cousins behind her back.'));
+    const tagline = el('div', 'tagline', 'Flatter Grandma to her face. Sabotage your cousins behind her back.');
+    card.appendChild(tagline);
+    // The invitation (a friend's link): what this is, and which room.
+    const room = el('div', 'invitation-room');
+    room.append(el('span', 'invitation-room-label', 'Room'), this.inviteCode);
+    this.inviteHead.append(
+      el('div', 'invitation-line', 'You are cordially invited to the reading of the will.'),
+      el('div', 'invitation-sub', 'Nana is still alive, which is the whole difficulty. Flatter her to her face. Deal with your cousins behind her back.'),
+      room,
+    );
+    card.appendChild(this.inviteHead);
     const back = el('button', 'btn primary', 'Play here instead');
     back.addEventListener('click', () => this.h.reclaim());
     this.elsewhere.append(
@@ -178,18 +229,23 @@ export class Screens {
     const f1 = el('label', 'field');
     f1.append(el('span', '', 'Your name'), this.nameIn);
     this.nameIn.maxLength = 16;
+    this.nameIn.setAttribute('autocomplete', 'nickname');
+    this.nameIn.spellcheck = false;
+    this.nameIn.enterKeyHint = 'go';
     this.nameIn.placeholder = 'e.g. Bertie';
     this.nameIn.value = (() => { try { return localStorage.getItem('inheritance.name') ?? ''; } catch { return ''; } })();
     const f2 = el('label', 'field');
     f2.append(el('span', '', 'Room code'), this.roomIn);
     this.roomIn.maxLength = 5;
+    this.roomIn.autocomplete = 'off';
+    this.roomIn.spellcheck = false;
     this.roomIn.placeholder = 'ABCDE';
     this.roomIn.addEventListener('input', () => { this.roomIn.value = this.roomIn.value.toUpperCase(); });
     const join = this.joinBtn, create = this.createBtn;
     const go = (fn: () => void) => () => {
       if (join.disabled) return;
       const name = this.nameIn.value.trim();
-      if (!name) { this.error('Please enter your name.'); this.nameIn.focus(); return; }
+      if (!name) { this.error(this.invite ? 'Nana will want a name. Any name will do.' : 'Please enter your name.'); this.nameIn.focus(); return; }
       try { localStorage.setItem('inheritance.name', name); } catch { /* private mode */ }
       fn();
     };
@@ -213,9 +269,54 @@ export class Screens {
     pc.addEventListener('click', go(() => this.h.practice(this.nameIn.value.trim(), 'cousin')));
     pg.addEventListener('click', go(() => this.h.practice(this.nameIn.value.trim(), 'grandma')));
     practice.append(el('span', 'practice-label', 'New here?'), pc, pg);
-    card.append(this.elsewhere, f1, f2, btns, practice, this.netNote, this.err);
-    card.appendChild(el('div', 'small-print', '5-8 players. One of you is Grandma; bots fill empty seats. Use headphones: voice is proximity-based.'));
+    // The invitation says up front what the browser is about to ask, and how to leave it.
+    const micNote = el('div', 'invitation-mic', 'Your browser will ask to use your microphone: the family talks, and Nana is hard of hearing. Saying no is fine. You can still listen and use quick-chat.');
+    micNote.id = 'invitation-mic';
+    this.inviteNotes.append(micNote, this.deskNote);
+    this.decline.type = 'button';
+    this.decline.addEventListener('click', () => {
+      this.setInvite(null);
+      this.error('');
+      this.nameIn.focus();
+    });
+    window.addEventListener('gamepadconnected', () => show(this.deskNote, false));
+    this.err.setAttribute('role', 'alert');
+    this.netNote.setAttribute('role', 'status');
+    const small = el('div', 'small-print', '5-8 players. One of you is Grandma; bots fill empty seats. Use headphones: voice is proximity-based.');
+    card.append(this.elsewhere, f1, f2, btns, this.inviteNotes, practice, this.netNote, this.err, this.decline, small);
+    this.titleOnly = [tagline, f2, create, practice, small];
     this.title.appendChild(card);
+    this.renderTitle();
+  }
+
+  /**
+   * Show the invitation to `room` in place of the title card (a friend's link),
+   * or with null the ordinary title screen. The room code stays filled in.
+   */
+  setInvite(room: string | null): void {
+    this.invite = room && ROOM_RE.test(room) ? room : null;
+    if (this.invite) this.roomIn.value = this.invite;
+    this.renderTitle();
+    if (this.lastErr) this.error(this.lastErr);
+    if (this.invite && this.title.style.display !== 'none') this.focusName();
+  }
+
+  private renderTitle(): void {
+    const inv = this.invite;
+    this.titleCard.classList.toggle('invited', !!inv);
+    for (const e of this.titleOnly) show(e, !inv);
+    for (const e of [this.inviteHead, this.inviteNotes, this.decline]) show(e, !!inv);
+    setText(this.inviteCode, inv ?? '');
+    this.inviteCode.setAttribute('aria-label', inv ? inv.split('').join(' ') : '');
+    setText(this.joinBtn, inv ? 'Take your seat' : 'Join room');
+    if (inv) this.nameIn.setAttribute('aria-describedby', 'invitation-mic');
+    else this.nameIn.removeAttribute('aria-describedby');
+    show(this.deskNote, !!inv && touchOnly());
+  }
+
+  private focusName(): void {
+    this.nameIn.focus();
+    this.nameIn.select();
   }
 
   private check(input: HTMLInputElement, label: string, onChange: (v: boolean) => void): HTMLElement {
@@ -229,29 +330,43 @@ export class Screens {
   private buildLobby(): void {
     const card = el('div', 'card lobby-card');
     const head = el('div', 'lobby-head');
-    const copy = el('button', 'btn small', 'Copy invite link');
-    copy.addEventListener('click', () => {
-      const url = `${location.origin}${location.pathname}?room=${this.roomCode.textContent ?? ''}`;
+    const copy = this.headCopy;
+    const doCopy = (btn: HTMLButtonElement, idle: string) => () => {
+      const url = this.inviteLink();
       void copyText(url).then((ok) => {
-        show(this.inviteBox, !ok);
+        clearTimeout(this.saidTimer);
+        this.inviteSaid.classList.toggle('failed', !ok);
         if (ok) {
-          copy.textContent = 'Copied!';
-          setTimeout(() => { copy.textContent = 'Copy invite link'; }, 1500);
+          this.inviteStuck = false;
+          btn.textContent = 'Copied';
+          setText(this.inviteSaid, 'Copied. Paste it wherever the family talks.');
+          this.saidTimer = setTimeout(() => { btn.textContent = idle; setText(this.inviteSaid, ''); }, 4000);
         } else {
-          // The browser would not let us: hand them the link to copy themselves.
-          this.inviteIn.value = url;
+          // The browser would not let us: the link is theirs to copy by hand.
+          this.inviteStuck = true;
+          show(this.inviteBox, true);
+          show(this.headCopy, false);
+          setText(this.inviteSaid, 'Your browser would not copy it. The link is selected: copy it yourself.');
           this.inviteIn.focus();
           this.inviteIn.select();
         }
       });
-    });
+    };
+    copy.addEventListener('click', doCopy(copy, 'Copy invite link'));
+    this.inviteCopy.addEventListener('click', doCopy(this.inviteCopy, 'Copy link'));
     this.inviteIn.readOnly = true;
+    this.inviteIn.setAttribute('aria-label', 'Invite link');
     this.inviteIn.addEventListener('focus', () => this.inviteIn.select());
-    this.inviteBox.append(el('span', 'invite-label', 'Your browser would not copy it. Send the family this link:'), this.inviteIn);
+    this.inviteIn.addEventListener('click', () => this.inviteIn.select());
+    this.inviteSaid.setAttribute('role', 'status');
+    this.news.setAttribute('role', 'status');
+    const linkRow = el('div', 'invite-row');
+    linkRow.append(this.inviteIn, this.inviteCopy);
+    this.inviteBox.append(this.inviteLead, linkRow, this.inviteSaid, this.inviteReach);
     show(this.inviteBox, false);
     const leave = el('button', 'btn small ghost', 'Leave');
     leave.addEventListener('click', () => this.h.leave());
-    head.append(el('div', 'lobby-label', 'Room'), this.roomCode, copy, leave);
+    head.append(el('div', 'lobby-label', 'Room'), this.roomCode, this.news, copy, leave);
     this.ipBox.append(this.ipText, el('div', 'section-title ip-will-title', 'The will right now'), this.ipWill, this.ipGrandma);
     show(this.ipBox, false);
     const cols = el('div', 'lobby-cols');
@@ -307,12 +422,25 @@ export class Screens {
     if (room) this.roomIn.value = room.toUpperCase();
   }
 
+  /** The link to send: this page with the room and nothing else (never a name). */
+  private inviteLink(): string {
+    return inviteUrl(location.origin, location.pathname, this.roomCode.textContent ?? '');
+  }
+
   error(msg: string): void {
-    setText(this.err, msg);
+    this.lastErr = msg;
+    // A refusal (room full, server full, old page) in words that say what to do.
+    setText(this.err, refusalAdvice(msg, !!this.invite));
     setText(this.lobbyErr, msg);
   }
 
-  showTitle(): void { show(this.root, true); show(this.title, true); show(this.lobby, false); show(this.elsewhere, false); }
+  showTitle(): void {
+    const already = this.root.style.display !== 'none' && this.title.style.display !== 'none';
+    show(this.root, true); show(this.title, true); show(this.lobby, false); show(this.elsewhere, false);
+    this.seen = null;
+    this.inviteStuck = false;
+    if (this.invite && !already) this.focusName();
+  }
   showLobby(): void {
     // Every lobby update calls this: only a fresh arrival clears the last error.
     const already = this.root.style.display !== 'none' && this.lobby.style.display !== 'none';
@@ -351,6 +479,7 @@ export class Screens {
       ? 'Grandma is picked at random from the willing. Nobody is ever forced.'
       : 'Grandma is picked at random from the willing. Never been Nana? The Grandma practice (title screen) takes three minutes.');
     setText(this.roomCode, m.room);
+    this.updateInvite(m);
     this.players.innerHTML = '';
     for (const p of m.players) {
       const row = el('div', `player${p.id === this.selfId ? ' self' : ''}${p.connected ? '' : ' away'}`);
@@ -383,6 +512,34 @@ export class Screens {
     setText(this.startNote, note.text);
     this.startNote.classList.toggle('warn', host && note.blocked && !running);
     this.updateInProgress(m.inProgress ?? null);
+  }
+
+  /** The invite: wide open while we are the only one here, a small button once there is company. */
+  private updateInvite(m: LobbyMsg): void {
+    const humans = m.players.filter((p) => !p.isBot && p.connected);
+    const alone = humans.length <= 1 && !m.inProgress;
+    const open = alone || this.inviteStuck;
+    show(this.inviteBox, open);
+    show(this.headCopy, !open);
+    const link = this.inviteLink();
+    if (this.inviteIn.value !== link) this.inviteIn.value = link;
+    // Came by a friend's link and found nobody: the room they meant has gone (the server made a new one).
+    setText(this.inviteLead, !alone ? 'Send the family this link:'
+      : this.invite === m.room && m.hostId === this.selfId
+        ? 'Nobody else is here: you are early, or the room you were invited to has closed. This link brings the family to you.'
+        : 'The house is empty. Send the family this link and they walk straight in.');
+    const note = reachNote(hostReach(location.hostname));
+    setText(this.inviteReach, note);
+    show(this.inviteReach, !!note);
+    // Friends arriving: a line by the room code, and the doorbell.
+    const came = arrivals(this.seen && this.seen.room === m.room ? this.seen.players : null, m.players, this.selfId);
+    this.seen = { room: m.room, players: m.players };
+    if (came.length) {
+      setText(this.news, arrivalLine(came.map(cleanName)));
+      clearTimeout(this.newsTimer);
+      this.newsTimer = setTimeout(() => setText(this.news, ''), 6000);
+      this.h.arrived?.();
+    }
   }
 
   private updateInProgress(ip: MatchInProgress | null): void {
