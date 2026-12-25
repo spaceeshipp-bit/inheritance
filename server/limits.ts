@@ -9,6 +9,13 @@
 // X-Forwarded-For instead. Loopback is exempt from the per-address caps, so a
 // local proxy without TRUST_PROXY, local tests and tunnels keep working; the
 // whole-server caps still apply to them.
+//
+// Some hosts put an unknown number of proxies in front (so no hop count is
+// safe) but pass the client's address in a header of their own. For those,
+// CLIENT_ADDRESS_HEADER names that header (see clientAddressHeader). It is
+// never read unless named, and when it is named but missing or not an address
+// the connection is exempt rather than counted against the proxy: a wrong
+// setting must not refuse a full lobby of friends.
 import { isIP, isIPv6 } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 
@@ -98,12 +105,33 @@ export function trustProxyHops(v: string | undefined): number {
 }
 
 /**
+ * CLIENT_ADDRESS_HEADER: the name of one request header that the host's own
+ * proxy sets to the client's address, one address and nothing else (for
+ * example cf-connecting-ip or true-client-ip). '' = none. X-Forwarded-For is
+ * refused here: it is a list whose left end the client writes; use TRUST_PROXY.
+ */
+export function clientAddressHeader(v: string | undefined): string {
+  const name = (v ?? '').trim().toLowerCase();
+  if (!name || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return '';
+  return name === 'x-forwarded-for' || name === 'forwarded' ? '' : name;
+}
+
+/**
  * The address a connection counts against. With `trustHops` proxies in front,
  * it is the entry those proxies appended to X-Forwarded-For (entries further
- * left were written by the client and can be forged). '' = exempt (loopback).
+ * left were written by the client and can be forged). With `header` (see
+ * clientAddressHeader) it is that header's address instead, or exempt when the
+ * header is missing or not one address. '' = exempt (loopback).
  */
-export function clientAddress(req: IncomingMessage, trustHops: number): string {
+export function clientAddress(req: IncomingMessage, trustHops: number, header = ''): string {
   let addr = req.socket.remoteAddress ?? '';
+  if (header) {
+    // The named header or nothing: the socket's own address is the host's proxy,
+    // and counting every player against that would turn friends away.
+    const raw = req.headers[header];
+    const one = (Array.isArray(raw) ? (raw.length === 1 ? raw[0] : '') : raw ?? '').trim();
+    return isIP(stripZone(one)) ? addressKey(one) : '';
+  }
   if (trustHops > 0) {
     const raw = req.headers['x-forwarded-for'];
     const list = (Array.isArray(raw) ? raw.join(',') : raw ?? '').split(',').map((s) => s.trim()).filter(Boolean);

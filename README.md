@@ -20,6 +20,9 @@ npm run build      # typecheck and build the client into dist/client
 npm start          # the game server on http://localhost:3000 (PORT=… to change)
 ```
 
+To play with friends who are somewhere else, `npm run share` does all of that and gives you a link to
+send them: see "Over the internet" below and [docs/PLAYTEST.md](docs/PLAYTEST.md).
+
 Open http://localhost:3000, type a name, and **Create a new room**. Share the 5-character room code;
 friends type it and press **Join room**. The host presses **Start** with 1 to 8 players; with "Fill
 with bots" on (the default), bots take the empty seats up to 5, so one person can play against bots.
@@ -42,19 +45,49 @@ reload on http://localhost:5173.
 
 Run `npm start` on one computer and have friends open `http://<that computer's address>:3000`.
 Browsers only allow the microphone on secure pages (https, or localhost), so on plain http over the
-network friends can play and hear voices but not talk. For voice, put the server behind https: a
-tunnel or a reverse proxy (next section).
+network friends can play and hear voices but not talk. For voice, put the server behind https:
+`npm run share` or a host (next section).
 
 ### Over the internet
 
-Expose port 3000 through any tunnel or reverse proxy that serves https and passes WebSockets through
-(for example Cloudflare Tunnel, ngrok, or Caddy/nginx with a certificate; check your tool's own
-instructions). Then start the server with `TRUST_PROXY=1` so its per-address limits see real players
-instead of the proxy:
+Hosting an evening for friends? [docs/PLAYTEST.md](docs/PLAYTEST.md) is the page for that, in plain
+words: both ways below step by step, what to tell your guests, a session plan and what to ask after.
 
-```sh
-TRUST_PROXY=1 npm start
-```
+**From your own computer, free: `npm run share`.** It builds the game if needed, starts the server,
+opens a Cloudflare quick tunnel (https, no account; needs
+[cloudflared](https://developers.cloudflare.com/tunnel/downloads/) installed) and prints one link to
+send round. Ctrl+C stops both. Cloudflare offers quick tunnels for testing, with no uptime guarantee;
+the address is new every run, and anyone who has it can reach the game.
+
+**On a host, at an address that stays: [render.yaml](render.yaml)** is a Render Blueprint (one Node
+web service; free or $7 a month; see the comments in the file). It never redeploys on a push, runs
+one instance (rooms live in memory) and prints playtest records to the service's log.
+
+**Anywhere else:** run `npm ci --include=dev && npm run build`, then `npm start` behind anything that
+serves https and passes WebSockets through (Caddy or nginx with a certificate, another tunnel), one
+instance only. The server then has to be told how to find a player's real address, or its per-address
+limits (8 connections, 6 new rooms a minute) would count everybody as the proxy:
+
+| Variable | |
+| --- | --- |
+| `TRUST_PROXY` | The number of proxies in front that you control (`1` for a single one). The address is then read from that many places from the right of `X-Forwarded-For`. Only for a known number of hops: too few counts everybody as one proxy, too many believes a header the player wrote. |
+| `CLIENT_ADDRESS_HEADER` | For hosts with an unknown number of proxies that pass the address in a header of their own (`cf-connecting-ip` behind Cloudflare; `render.yaml` uses it). The header must hold one address. Where it is missing the connection is simply not counted per address, so a wrong setting never turns a full lobby away; the whole-server limits still apply. Wins over `TRUST_PROXY`. No header is trusted unless one of these is set. |
+| `INHERITANCE_HOST`, `PORT` | The interface and port to listen on (default: all interfaces, 3000). |
+| `INHERITANCE_METRICS` | Where playtest records go, one JSON line per finished match and per survey click, with no names or addresses: a file (default `data/playtests.jsonl`), `log` to print them in the server's output with `[playtest]` in front (for hosts whose disk does not last), or `off`. |
+| `INHERITANCE_SOURCEMAPS` | `1` to serve the client's source maps. They are built, but not served otherwise. |
+
+A local tunnel such as `npm run share` needs neither address setting: the server sees it as a local
+connection, which the per-address limits leave alone.
+
+`npm run build` also writes Brotli and gzip copies of the client (about 1.1 MB of script and styles
+becomes about 0.3 MB), and the server sends those to browsers that accept them. When the server is
+stopped (Ctrl+C, or a host's stop signal) it first tells every player it is restarting; their pages
+keep trying and, once it is back, put them in a fresh lobby under the same room code. Rooms and
+matches live in memory, so a match in progress does not survive a restart.
+
+`node scripts/measure-server.mjs` (Linux) measures what the server needs: one room of 8 busy players
+took about 6% of one 2.1 GHz server core and 100 to 120 MB of memory, and sent about 640 kB a second
+to the eight of them together.
 
 Voice connects players directly (WebRTC, with a public STUN server). It works for most home networks;
 players behind strict firewalls may not hear each other, and players learn each other's public IP

@@ -11,8 +11,9 @@
     "dev": "node scripts/dev.mjs",
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
-    "build": "tsc -p tsconfig.json --noEmit && vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "build": "tsc -p tsconfig.json --noEmit && vite build && node scripts/precompress.mjs",
+    "start": "tsx server/index.ts",
+    "share": "node scripts/share.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs"
