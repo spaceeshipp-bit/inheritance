@@ -1,0 +1,68 @@
+# Render Blueprint: puts Inheritance on the internet at an address that stays the
+# same. Steps for the owner are in docs/PLAYTEST.md ("Way 2").
+#
+# One web service runs everything: the game pages and the game itself (a WebSocket
+# at /ws) on the one port Render gives it.
+services:
+  - type: web
+    name: inheritance
+    runtime: node
+
+    # free:        costs nothing. Sleeps after 15 minutes with nobody on it and takes
+    #              about a minute to wake; Render may restart it at any time, and a
+    #              restart ends the match being played. Fine for trying it out.
+    # 0.5c-512mb:  $7 a month. Never sleeps and has five times the processor. Use
+    #              this for an evening you want to go well.
+    # (docs/PLAYTEST.md has what a full room was measured to need.)
+    plan: free
+
+    # Pick the one nearest most of your players: oregon, ohio, virginia, frankfurt
+    # or singapore. It cannot be changed after the service is made.
+    region: oregon
+
+    # Exactly one copy of the server, always: rooms live in its memory, so players
+    # sent to a second copy would never find each other. One is what Render makes
+    # when numInstances is left out; never add numInstances or scaling here.
+
+    # devDependencies hold the tools the build needs (TypeScript, Vite), so they are
+    # asked for by name: npm leaves them out when NODE_ENV is production.
+    buildCommand: npm ci --include=dev && npm run build
+    # node itself, not "npm start": the stop signal then reaches the server directly
+    # and it can tell the players before it goes.
+    startCommand: node --import tsx server/index.ts
+    healthCheckPath: /health
+
+    # A push to the repository never restarts the server (that would end a match in
+    # progress). To update: Render dashboard > this service > Manual Deploy, when
+    # nobody is playing. Quoted on purpose: a bare off means "false" in YAML.
+    autoDeployTrigger: "off"
+
+    # Seconds Render waits after asking the server to stop. It needs about one, to
+    # tell every player the server is restarting.
+    maxShutdownDelaySeconds: 30
+
+    envVars:
+      # The Node the game is tested with (this wins over Render's default, which
+      # changes over time).
+      - key: NODE_VERSION
+        value: 22.12.0
+      # Listen on every interface, on the port Render sets in PORT (10000).
+      - key: INHERITANCE_HOST
+        value: 0.0.0.0
+      # Playtest records (one line per finished match and per survey click, no names
+      # or addresses) go to the service's Logs, each starting [playtest]: the disk
+      # here does not last. docs/PLAYTEST.md says how to read them.
+      - key: INHERITANCE_METRICS
+        value: log
+      # Players reach the server through Render's proxies. This names the header in
+      # which the client's address is expected, used only to stop one address opening
+      # too many connections or rooms. If the header is not there, that per-address
+      # check is skipped (the server logs it once) and the whole-server limits still
+      # hold: friends are never turned away because of it. See server/limits.ts.
+      - key: CLIENT_ADDRESS_HEADER
+        value: cf-connecting-ip
+
+      # Not here on purpose: the voice relay settings (TURN_URLS, TURN_SECRET,
+      # VOICE_RELAY_ONLY; README, "A voice relay"). If you run a relay, add them in
+      # the Render dashboard under this service's Environment, where the secret
+      # stays out of the repository.
