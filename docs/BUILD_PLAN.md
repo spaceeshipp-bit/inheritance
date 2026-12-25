@@ -11,20 +11,17 @@ piece has to clear. Update the "Status" section as you go; it is the project's m
   - Testing: a real playtest with friends on all four maps (nobody but bots and test scripts has
     played it yet). `docs/PLAYTEST.md` is the host's page: `npm run share` or Render, what to tell
     friends, a 75-minute evening, what to ask. Neither way of hosting has been tried for real.
-  - Graphics: **a claymation sample is built and waits for the owner's approval** (Nana, one cousin and
-    the manor hall, as promised; nothing else changes until they say so). Open the game with
-    `?look=clay` in the address. Without it the game looks exactly as before (same-size look-dev
-    shots match but for the censor mosaic, which is random every time).
-    - Sculpted so far: Nana, and the cousin who carries the briefcase. The other cousins, the items,
-      the cat, and every other room and house are still the plain ones.
-    - Code: `client/src/render/clay/` (see ARCHITECTURE.md). Pictures: `lookshots.ts --shots clay
-      --looks clay --dpr 2`, `tests/e2e/clayshots.ts` (the real client), `tests/e2e/claystudio.ts`.
-    - Cost: about 1-2.7 million triangles a frame with everyone in the hall, against 0.14 million;
-      never tried on a real graphics card (this machine draws in software). The medium preset drops
-      the floor's reflection, low drops all the new lighting. Before a full rollout: levels of
-      detail, and instanced balusters and beads.
-    - If approved, decide this first: sculpted cousins have silhouettes of their own, and Nana is
-      not meant to tell cousins apart when she only sees shapes. Draw one common silhouette then.
+  - Graphics: **on hold, by the owner's decision (2026-12-25). Do no graphics coding until they say so.**
+    They do not like the look of the graphics made in code. The new graphics will come from an
+    outside service of their choosing, and they will provide the API key.
+    - Still to ask: which service, whether it makes 3D models or pictures, a picture or two of the
+      style they love, and what they disliked about the clay look.
+    - Keys go in through the secure credential form, never in chat, code or this repository.
+    - Suggested first step: one character, for approval, before spending more credits. Models need a
+      format the game can load (GLB) and a skeleton for walking, ragdoll and gestures.
+    - The claymation sample (Nana, one cousin, the manor hall) is not being taken further. It is only
+      seen with `?look=clay`, the normal game is unchanged, and the other cousins were never started.
+      Code: `client/src/render/clay/`. Remove it if the owner asks.
 - The look book (maps, eight path-traced renders, gestures, four art directions, asset sources) is a
   private Claude artifact: https://claude.ai/artifact/3ycngUjbZvn1eEdQHQWiWt. The owner's verdict:
   a good base, with the graphics level-up to come later, so lightmap baking is paused
