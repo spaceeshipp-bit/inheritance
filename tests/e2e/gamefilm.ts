@@ -18,6 +18,9 @@ page.on('console', (m) => { if (m.text().startsWith('[film]')) console.log(m.tex
 await page.addInitScript({ content: `(() => {
   let now = 1000, id = 1e6; const jobs = new Map(), frames = new Map(), R = { raf: window.requestAnimationFrame.bind(window), int: window.setInterval.bind(window), offInt: window.clearInterval.bind(window), offT: window.clearTimeout.bind(window) };
   performance.now = () => now;
+  const realTimeout = window.setTimeout.bind(window), W = window.WebSocket; window.__sent = 0; window.__got = 0;
+  window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener('message', () => { window.__got++; }); } send(d) { window.__sent++; super.send(d); } };
+  window.__heard = async (n) => { for (let i = 0; window.__got < n && i < 2000; i++) await new Promise((r) => realTimeout(r, 1)); };
   window.setTimeout = (fn, ms = 0, ...a) => { const k = id++; jobs.set(k, { fn: () => fn(...a), at: now + ms, every: 0 }); return k; };
   window.setInterval = (fn, ms = 0, ...a) => { const k = id++; jobs.set(k, { fn: () => fn(...a), at: now + ms, every: Math.max(1, ms) }); return k; };
   window.clearTimeout = window.clearInterval = (k) => { jobs.delete(k); };
@@ -36,13 +39,13 @@ await page.addInitScript({ content: `(() => {
 await page.addInitScript({ path: path.join(REPO, 'tests/e2e/gamefilm-player.js') });
 await page.goto(`http://127.0.0.1:${port}/?look=${look}&gfx=${gfx}&coach=off`);
 const tick = async (ms: number): Promise<void> => {
-  await page.evaluate((x) => (window as unknown as { __step: (n: number) => Promise<void> }).__step(x), ms);
-  await new Promise((r) => { server.once('message', r); server.send(ms); });
-  await sleep(4);
+  const sent = await page.evaluate(async (x) => { const w = window as unknown as { __step: (n: number) => Promise<void>; __sent: number }; await w.__step(x); return w.__sent; }, ms);
+  const back = await new Promise<number>((r) => { server.once('message', (n) => r(n as number)); server.send({ ms, from: sent }); });
+  await page.evaluate((n) => (window as unknown as { __heard: (n: number) => Promise<void> }).__heard(n), back);
 };
 const began = Date.now(), say = (x: string): void => console.log(`${((Date.now() - began) / 1000).toFixed(1)}s ${x}`);
-const until = async (js: string, n = 150): Promise<void> => { for (let i = 0; i < n; i++) { if (await page.evaluate(js)) return; await tick(100); } await page.screenshot({ path: path.join(dir, 'stuck.png') }); say(await page.evaluate('document.body.innerText.slice(0,600)')); throw new Error(`never: ${js}`); };
-await until('!!window.__inh'); say('client up');
+const until = async (js: string, ms = 100): Promise<void> => { for (let i = 0; i < 900; i++) { if (await page.evaluate(js)) return; await tick(ms); if (!ms) await sleep(50); } await page.screenshot({ path: path.join(dir, 'stuck.png') }); say(await page.evaluate('document.body.innerText.slice(0,600)')); throw new Error(`never: ${js}`); };
+await until('!!window.__inh', 0); say('client up');
 // (Nothing is drawn until there is a frame to keep.)
 const draw = (on: boolean): Promise<unknown> => page.evaluate((x) => { const r = (window as unknown as { __inh: { renderer: { renderer: { render: unknown; __r?: unknown } } } }).__inh.renderer.renderer; r.__r ??= r.render; r.render = x ? r.__r : () => {}; }, on);
 await draw(false);

@@ -28,7 +28,8 @@
     ['to the teapot', 8, (t, dt) => { const p = prop('heirloom-teapot'); return go(p.pos, 1.25, dt, true); }],
     ['take it', 1.2, (t, dt) => { stop(); turn(to(prop('heirloom-teapot').pos), -0.15, dt); if (t > 0.35) key('Mouse0', true); }],
     ['throw it', 3.4, (t, dt) => { if (t < 0.1) mark = window.__inh.input.yaw - 1.9; turn(mark, 0.02, dt); if (t > 1.0 && t < 1.75) key('Mouse2', true); if (t >= 1.75) key('Mouse2', false); if (t >= 2) key('Mouse0', false); }],
-    ['dance', 7, (t, dt, first) => { if (first) { mark = window.__inh.input.yaw; at(0.1, () => wheel('KeyX', 3)); } turn(-0.6 + 0.05 * t, -0.14, dt); }],
+    ['into the open', 4, (t, dt) => go({ x: -2.6, z: 0.6 }, 0.5, dt, true)],
+    ['dance', 6.5, (t, dt, first) => { if (first) { mark = window.__inh.input.yaw; at(0.1, () => wheel('KeyX', 3)); } turn(-0.75 + 0.06 * t, -0.12, dt); }],
   ];
   let first = true, told = -1;
   window.__locked = true;
