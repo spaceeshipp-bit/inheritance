@@ -20,6 +20,7 @@ const SUITES = {
   fullmatch: { what: 'Tea, Dinner and the Storm with lively bots', cmd: ['npx', 'tsx', 'tests/e2e/fullmatch.e2e.ts'] },
   turn: { what: 'voice through a real TURN relay, relay-only (needs coturn; skipped without it)', cmd: ['npx', 'tsx', 'tests/e2e/turn.e2e.ts'] },
   controls: { what: 'controllers, changing the keys, and pulling the plug', cmd: ['npx', 'tsx', 'tests/e2e/controls.e2e.ts'] },
+  invite: { what: 'joining a friend\'s room by link: the invitation, the address bar, reloads, refusals', cmd: ['npx', 'tsx', 'tests/e2e/invite.e2e.ts'] },
   reconnect: { what: 'a cousin reloads mid-visit; Grandma leaves and a cousin takes over', cmd: ['npx', 'tsx', 'tests/e2e/reconnect.e2e.ts'] },
 };
 

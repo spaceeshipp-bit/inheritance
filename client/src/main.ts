@@ -1,6 +1,9 @@
 // Boot: title (name + room) -> lobby -> match -> results -> lobby.
-// URL ?room=CODE&name=NAME pre-fills and auto-joins. In dev, ?mock=grandma or
-// ?mock=cousin runs against an offline fake server (src/dev/mock.ts).
+// A link with ?room=CODE is an invitation (src/invite.ts): it asks for a name,
+// or goes straight back to the seat this tab already holds (a reload). An
+// explicit ?room=CODE&name=NAME joins at once. Once joined the address bar
+// holds the room and never the name. In dev, ?mock=grandma or ?mock=cousin
+// runs against an offline fake server (src/dev/mock.ts).
 import type { MatchOptions } from '../../shared/types.js';
 import './style.css';
 import type { ServerMsg, RtcSignal } from '../../shared/protocol.js';
@@ -10,7 +13,8 @@ import { Hud } from './hud/hud.js';
 import { Screens } from './hud/screens.js';
 import { labels } from './controls.js';
 import { Input } from './input.js';
-import { BoundedQueue, Net, lobbyEndsOurMatch, simulatedLink, webSocketLink, type LinkFactory } from './net.js';
+import { addressFor, badRoomNote, readLink, startPlan } from './invite.js';
+import { BoundedQueue, Net, lobbyEndsOurMatch, savedSeat, simulatedLink, webSocketLink, type LinkFactory } from './net.js';
 import { parseNetSim } from '../../shared/netsim.js';
 import { GameRenderer } from './render/scene.js';
 import { Settings } from './settings.js';
@@ -131,9 +135,11 @@ async function boot(): Promise<void> {
     pushToTalk: (on) => settings.set({ pushToTalk: on }),
     leave: () => {
       net.leave();
+      screens.setInvite(null);
       toTitle();
-      history.replaceState(null, '', location.pathname + (mockRole ? `?mock=${mockRole}` : ''));
+      history.replaceState(null, '', addressFor(location.pathname, location.search, null));
     },
+    arrived: () => sfx.play('dingdong', undefined, 0.35),
     // Take the seat back from the other tab (that tab is told it is open elsewhere).
     reclaim: () => { if (myName && net.room) join(myName, net.room); },
   });
@@ -171,10 +177,8 @@ async function boot(): Promise<void> {
   state.on('welcome', ({ you, room }) => {
     screens.setSelf(you);
     startVoice(you);
-    const q = new URLSearchParams(location.search);
-    q.set('room', room);
-    if (myName) q.set('name', myName);
-    history.replaceState(null, '', `${location.pathname}?${q.toString()}`);
+    // The room only: a host who copies the address must not hand out their own name.
+    history.replaceState(null, '', addressFor(location.pathname, location.search, room));
   });
   state.on('error', (msg) => {
     screens.error(msg);
@@ -250,12 +254,21 @@ async function boot(): Promise<void> {
   };
   requestAnimationFrame(loop);
 
-  // Auto-join from the URL (?room=CODE&name=NAME), or straight into the mock.
-  const urlName = params.get('name') ?? '';
-  const urlRoom = (params.get('room') ?? '').toUpperCase();
-  screens.prefill(urlName, urlRoom);
-  if (mockRole) join(urlName || (mockRole === 'grandma' ? 'Agatha' : 'You'), urlRoom || 'MOCK1', false);
-  else if (urlName && urlRoom) join(urlName, urlRoom, false);
+  // What the link asks for: straight in (an explicit name, or this tab's saved
+  // seat after a reload), the invitation, or the title. Or straight into the mock.
+  const link = readLink(location.search);
+  screens.prefill(link.name, link.room);
+  if (mockRole) join(link.name || (mockRole === 'grandma' ? 'Agatha' : 'You'), (params.get('room') ?? '').toUpperCase() || 'MOCK1', false);
+  else {
+    const plan = startPlan(link, (room) => savedSeat(room)?.name ?? null);
+    if (plan.do === 'title') {
+      if (plan.badRoom) screens.error(badRoomNote(plan.badRoom));
+    } else {
+      // Either way the invitation is the screen behind it: a refusal lands there.
+      screens.setInvite(plan.room);
+      if (plan.do === 'join') { screens.prefill(plan.name, plan.room); join(plan.name, plan.room, false); }
+    }
+  }
 
   (window as unknown as { __inh: unknown }).__inh = { state, net, input, renderer, settings };
   // The game is up: fade out the boot splash (index.html).
