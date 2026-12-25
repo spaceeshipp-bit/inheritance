@@ -228,7 +228,13 @@ export function startServer(opts: ServerOptions = {}): Promise<ServerHandle> {
     }
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
+  // Snapshots are JSON that hardly changes from one to the next: compressed against
+  // the ones before (the default), they shrink several times over, which is what a full
+  // room costs the host's upload and a hosting plan's bandwidth. Level 1 is enough;
+  // clients' messages are small and come as they are. INHERITANCE_WS_COMPRESS=0 turns it off.
+  const perMessageDeflate = process.env.INHERITANCE_WS_COMPRESS === '0' ? false
+    : { threshold: 256, zlibDeflateOptions: { level: 1 }, clientNoContextTakeover: true };
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate });
   const sessions = new Map<WebSocket, Session>();
   const alive = new WeakMap<WebSocket, boolean>();
   /** Open sockets per client address (exempt addresses are not counted). */

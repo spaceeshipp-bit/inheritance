@@ -39,9 +39,8 @@ Know this before you rely on it:
   If it drops, the terminal says so and prints a **new** link; the match in progress is over and
   everyone needs the new link.
 - The link is different every time, and anyone who has it can join. Only send it to your guests.
-- Everything goes through your home internet. A full room of 8 was measured sending up to about
-  5 megabits a second **up** from the host. If your upload is slower than that, play with fewer
-  people or use Way 2.
+- Everything goes through your home internet. A full room of 8 was measured sending about
+  half a megabit a second **up** from the host for the game itself, which any broadband manages.
 - Keep the computer plugged in and stop it going to sleep.
 
 If it says a port is in use, the game is probably already running in another terminal window:
@@ -66,10 +65,11 @@ Two settings near the top of `render.yaml` are yours to change before step 3:
   It cannot be changed later.
 - `plan`: `free`, or `0.5c-512mb` for $7 a month.
 
-**Free or $7?** One full room of 8 was measured using about 6% of one ordinary server processor
+**Free or $7?** One full room of 8 was measured using 7 to 9% of one ordinary server processor
 and about 100 to 120 MB of memory. Both plans have 512 MB, which is plenty. Render's free plan is
-listed as a tenth of a processor, so a full room fits, but without much to spare, and the
-measurement was not taken on Render itself. More important are the free plan's habits:
+listed as a tenth of a processor, so a full room of 8 is right at its limit and may stutter; a few
+people with bots needs about half that. (The measurement was not taken on Render itself.) An evening
+of 90 minutes with 8 players sends roughly 0.3 GB. The free plan also has habits:
 
 - It goes to sleep after 15 minutes with nobody on it, and the first person back waits about a
   minute. Open the link yourself five minutes before your guests.
@@ -77,8 +77,8 @@ measurement was not taken on Render itself. More important are the free plan's h
   "The game server is restarting", stay on the page, and land back in the lobby with the same room
   code about a minute later.
 
-So: use `free` to try it out, and switch to `0.5c-512mb` for an evening you care about. One server
-is enough for a few rooms at once.
+So: use `free` to try it out, and switch to `0.5c-512mb` for an evening you care about. That one
+should carry a few rooms at once.
 
 Updating the game later: nothing changes on Render until you press **Manual Deploy** on the
 service's page. Do it when nobody is playing, because it restarts the server.

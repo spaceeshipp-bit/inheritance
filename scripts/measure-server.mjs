@@ -37,7 +37,7 @@ function rssMb(pid) {
 
 class Player {
   constructor(url, name) {
-    this.name = name; this.seq = 0; this.bytes = 0; this.msgs = [];
+    this.name = name; this.seq = 0; this.bytes = 0; this.wire0 = 0; this.msgs = [];
     this.ws = new WebSocket(url);
     this.ws.on('message', (d) => {
       this.bytes += d.length;
@@ -95,13 +95,14 @@ async function scenario(label, humans, fillBots) {
       players.forEach((p, k) => p.input(k, i));
       await sleep(1000 / TICK_HZ);
     }
-    for (const p of players) p.bytes = 0;
+    for (const p of players) { p.bytes = 0; p.wire0 = p.ws._socket.bytesRead; }
     const match = await measure(child.pid, SECS, (i) => players.forEach((p, k) => p.input(k, i)));
     const kbps = players.reduce((n, p) => n + p.bytes, 0) / SECS / 1024;
+    const wire = players.reduce((n, p) => n + p.ws._socket.bytesRead - p.wire0, 0) / SECS / 1024;
     console.log(`${label}`);
     console.log(`  just started:        ${startRss.toFixed(0)} MB`);
     console.log(`  lobby, ${humans} connected:  ${lobby.cpu.toFixed(1)}% of one core, ${lobby.rss.toFixed(0)} MB`);
-    console.log(`  in a visit:          ${match.cpu.toFixed(1)}% of one core, ${match.rss.toFixed(0)} MB (peak ${match.peak.toFixed(0)} MB), ${kbps.toFixed(0)} kB/s sent to all players together`);
+    console.log(`  in a visit:          ${match.cpu.toFixed(1)}% of one core, ${match.rss.toFixed(0)} MB (peak ${match.peak.toFixed(0)} MB), ${wire.toFixed(0)} kB/s sent to all players together (${kbps.toFixed(0)} before compression)`);
     for (const p of players) p.ws.terminate();
   } finally {
     child.kill();

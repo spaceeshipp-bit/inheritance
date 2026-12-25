@@ -45,7 +45,7 @@ services:
       # The Node the game is tested with (this wins over Render's default, which
       # changes over time).
       - key: NODE_VERSION
-        value: 22.12.0
+        value: "22"
       # Listen on every interface, on the port Render sets in PORT (10000).
       - key: INHERITANCE_HOST
         value: 0.0.0.0
