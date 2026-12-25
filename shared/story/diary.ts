@@ -6,6 +6,7 @@
 // For each cousin every entry the log can support is a candidate; wrong ones
 // score higher, no two entries on a page work the same way if it can be
 // helped, and nothing the reading's margin already told is told again.
+import { DUMBWAITER } from '../constants.js';
 import { EMOTES, type EmoteId } from '../emotes.js';
 import type { MapId } from '../maps/types.js';
 import type { DiaryPage, NanaReason } from '../types.js';
@@ -14,7 +15,7 @@ import { Pen, agree, cap, dayOf, list, plural, printed, said, saidFull, times, t
 
 export type BeliefKind =
   | 'misheard' | 'framed' | 'tattle' | 'flattery' | 'errand' | 'quiet' | 'behind' | 'rude' | 'shove' | 'crash' | 'thief' | 'near'
-  | 'whim-tut' | 'whim-bless' | 'left' | 'mourner' | 'grave' | 'ash' | 'tannoy' | 'coffin' | 'swim' | 'cane' | 'promise' | 'cat' | 'nap' | 'nothing';
+  | 'whim-tut' | 'whim-bless' | 'left' | 'mourner' | 'grave' | 'ash' | 'tannoy' | 'coffin' | 'gravy' | 'swim' | 'cane' | 'promise' | 'cat' | 'nap' | 'nothing';
 
 interface Candidate {
   kind: BeliefKind;
@@ -183,6 +184,7 @@ export function toldKind(r: Pick<NanaReason, 'why'>): BeliefKind | null {
   if (/^saw .* at a shove$/.test(w)) return 'shove';
   if (/^saw .* at (a broken|the favourite) heirloom$/.test(w)) return 'crash';
   if (/^saw .* at (a theft|planting evidence)$/.test(w)) return 'thief';
+  if (/ was dripping gravy$/.test(w)) return 'gravy';
   if (/^saw /.test(w)) return 'rude';
   if (/ left the dinner table$/.test(w)) return 'left';
   if (/ told her it was /.test(w)) return 'tattle';
@@ -396,6 +398,26 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
   const shut = d.buried[0];
   if (shut) add('coffin', 8.9, true, ['{n} had a little lie down in one of the coffins. Always was a sensible sleeper.', 'There was a slam, and then no {n}. Then {n} again. I did not like to ask.', '{n} tried a coffin for me, to see if it was comfy. Nobody asked them to. That is love.'],
     shut.by ? ['{o} put {n} in there and shut the lid.', '{n} did not lie down. {o} saw to it that {n} fell down, in the right place.'] : ['{n} fell in. The lid did the rest.'], { o: shut.by ? f.nm(shut.by) : '' });
+  // The best ride for her page is one she met the end of.
+  const ride = d.served.find((e) => e.sawGravy !== undefined) ?? d.served.find((e) => e.by !== f.input.grandma);
+  if (ride) {
+    const met = ride.sawGravy;
+    const own = ride.by === f.input.grandma;
+    const tutted = met !== undefined && d.will.some((w) => w.via === 'tut' && w.t >= met && w.t - met < DUMBWAITER.gravy);
+    add('gravy', met !== undefined ? 9.35 : 8.2, true, met === undefined ? [
+      'Lost sight of {n} for a bit. Gone down to help with the washing-up, I expect. Somebody has to.',
+      'Looked round for {n} and there was no {n}. Then there was. I put it down to the sherry.',
+    ] : tutted ? [
+      '{n} walked in covered in gravy. I took some off their share. I did not need to know what it was for.',
+      '{n} was brown to the ears and leaving a trail. I have never seen anybody look so guilty, so I saw to it.',
+    ] : [
+      '{n} was brown all over, and shining. Somebody has been abroad and not said.',
+      '{n} came past covered in gravy. I said nothing. I have hidden the trifle.',
+      '{n} has been at the gravy with both hands and, by the look of it, both feet.',
+    ], own ? ['{n} got that in the dumbwaiter. {n} got into the dumbwaiter by way of her cane.', 'She did that herself, with the cane, and had forgotten it by the time the gravy came round.']
+      : ride.by ? ['{o} pushed {n} into the dumbwaiter. The gravy was in there already.', 'That was {o}, by way of {hatch}. {n} was only the contents.', '{n} was in the dumbwaiter. It was {o} who sent it down.']
+        : ['{n} fell into the dumbwaiter. Nobody pushed. I asked everybody, and they were all sorry to have missed it.'], { o: ride.by && !own ? f.nm(ride.by) : '', hatch: ride.hatch });
+  }
   const swim = d.overboard[0];
   if (swim) add('swim', 9, true, ['{n} went for a dip in all their clothes. We had an uncle like that. He was very happy.', '{n} left early, over the side. I do like a person who knows when to go.'],
     swim.by ? ['{o} pushed them.', 'It was not a dip. It was {o}.'] : ['Nobody pushed them. We have checked, because nobody could believe it.'], { o: swim.by ? f.nm(swim.by) : '' });
@@ -437,7 +459,8 @@ function candidates(f: Facts, d: Dossier): Candidate[] {
   const reasonless = (w: { t: number }): boolean => {
     const near = (t: number): boolean => t <= w.t && w.t - t <= 20;
     return !(d.accused.some((x) => near(x.t)) || d.framed.some((x) => near(x.t)) || d.tattlesOn.some((x) => near(x.t)) || d.flattery.some((x) => near(x.t))
-      || d.errands.some((x) => near(x.t)) || d.leftTable.some((x) => near(x.t)) || d.rude.some((x) => x.seen && near(x.t)) || d.crimes.some((x) => x.seen && near(x.t)));
+      || d.errands.some((x) => near(x.t)) || d.leftTable.some((x) => near(x.t)) || d.rude.some((x) => x.seen && near(x.t)) || d.crimes.some((x) => x.seen && near(x.t))
+      || d.served.some((x) => x.sawGravy !== undefined && near(x.sawGravy)));
   };
   const own = d.will.filter((w) => w.via !== 'takeover' && Math.abs(w.moved) >= 3);
   const tutted = own.find((w) => w.moved < 0 && reasonless(w));

@@ -63,6 +63,18 @@ describe('Early Burial', () => {
     expect(outside).toBe(true);
   });
 
+  it('two in one coffin lie still, and neither is squeezed out through the side', () => {
+    const { m } = parlour();
+    for (const id of ['a', 'c']) {
+      const c = place(m, id, beside.x, beside.z, 0);
+      c.state = 'ragdoll'; c.ragdollT = 1; c.knockedBy = 'b'; c.knockedAt = m.time;
+      tick(m);
+    }
+    const at = ['a', 'c'].map((id) => ({ ...m.chars.get(id)!.body.pos }));
+    tick(m, 60);
+    expect(['a', 'c'].map((id) => m.chars.get(id)!.body.pos)).toEqual(at);
+  });
+
   it('only maps with open coffins have them', () => {
     expect(MAPS.parlour.coffins?.length).toBe(2);
     for (const c of MAPS.parlour.coffins ?? []) expect(MAPS.parlour.boxes.some((b) => b.label === c.label)).toBe(true);

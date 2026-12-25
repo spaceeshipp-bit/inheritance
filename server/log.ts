@@ -1,7 +1,7 @@
 // The secret event log: everything that happened, used for Grandma's score,
 // the moments list, the framing metric and the bots' reactions. Nothing here
 // is sent to clients except moments (as they happen) and the final tally.
-import { MOMENT, SABOTAGE_POINTS, WILL } from '../shared/constants.js';
+import { DUMBWAITER, MOMENT, SABOTAGE_POINTS, WILL } from '../shared/constants.js';
 import { EMOTE, EMOTES } from '../shared/emotes.js';
 import type { FinalResult, LogEvent, Moment, NanaReason } from '../shared/types.js';
 
@@ -187,6 +187,8 @@ export class EventLog {
         const tat = before((e) => e.kind === 'tattle' && e.accused === d.target);
         const left = before((e) => e.kind === 'left-table' && e.by === d.target);
         const rude = before((e) => e.kind === 'rude' && e.by === d.target && e.seen);
+        const gravy = ev.find((e): e is Extract<LogEvent, { kind: 'dumbwaiter' }> => e.kind === 'dumbwaiter' && e.victim === d.target
+          && e.sawGravy !== undefined && e.sawGravy <= d.t && d.t - e.sawGravy <= DUMBWAITER.gravy);
         const accE = acc >= 0 ? ev[acc] : null;
         const crime = accE && accE.kind === 'accuse' && accE.crime !== null ? ev[accE.crime] : null;
         if (found >= 0) {
@@ -201,6 +203,10 @@ export class EventLog {
           why = `saw ${who} at ${describe(ev[saw] as SabotageEvent)}`;
         } else if (rude >= 0) {
           why = `saw ${who} ${EMOTES[(ev[rude] as Extract<LogEvent, { kind: 'rude' }>).emote].saw}`;
+        } else if (gravy) {
+          why = `${who} was dripping gravy`;
+          truth = gravy.by === null ? `${who} had only fallen into the dumbwaiter.`
+            : gravy.by === this.nana ? `${who} had been caned into the dumbwaiter. She had the cane.` : `${nm(gravy.by)} had pushed them into the dumbwaiter.`;
         } else if (left >= 0) {
           const lt = ev[left];
           why = `${who} left the dinner table`;
@@ -305,6 +311,12 @@ export class EventLog {
       this.addMoment(ev.by
         ? { kind: 'buried', t: ev.t, actor: ev.by, victim: ev.victim, text: `${n(ev.by)} buried ${n(ev.victim)} alive in ${ev.coffin}.` }
         : { kind: 'buried', t: ev.t, actor: ev.victim, text: `${n(ev.victim)} fell into ${ev.coffin}. The lid did the rest.` }, this.events.length - 1);
+    }
+    // Room Service: knocked flying into the dumbwaiter, and down it goes.
+    if (ev.kind === 'dumbwaiter') {
+      this.addMoment(ev.by
+        ? { kind: 'dumbwaiter', t: ev.t, actor: ev.by, victim: ev.victim, text: `${n(ev.by)} sent ${n(ev.victim)} down in the dumbwaiter, with the gravy.` }
+        : { kind: 'dumbwaiter', t: ev.t, actor: ev.victim, text: `${n(ev.victim)} fell into the dumbwaiter and went down with the gravy.` }, this.events.length - 1);
     }
     // The Cat-apult: Mittens, thrown, took an heirloom with her (never which: it might be the Favourite).
     if (ev.kind === 'catapult') {

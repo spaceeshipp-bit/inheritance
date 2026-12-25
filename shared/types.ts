@@ -158,8 +158,12 @@ export type LogEvent =
   | { t: number; kind: 'tumble'; by: string; victim: string; height: number; stairs: boolean }
   /** Shoved into an open coffin and shut in (`by`: whoever knocked them flying). */
   | { t: number; kind: 'buried'; by: string | null; victim: string; coffin: string }
-  /** Knocked into the dumbwaiter by `by` and sent down to the scullery; `hatch`: which one, by name. */
-  | { t: number; kind: 'dumbwaiter'; by: string | null; victim: string; hatch: string }
+  /**
+   * Knocked into the dumbwaiter by `by` and sent down to the scullery; `hatch`: which one, by name.
+   * Filled in later: `out`, when they were tipped out covered in gravy (never, if the visit ended
+   * first), and `sawGravy`, when Nana first saw them dripping and could tell who it was.
+   */
+  | { t: number; kind: 'dumbwaiter'; by: string | null; victim: string; hatch: string; out?: number; sawGravy?: number }
   /** Mittens, thrown by `by`, knocked an heirloom flying. */
   | { t: number; kind: 'catapult'; by: string; heirloom: string }
   /** Grandma dropped to play dead (`up`: and got up again). */

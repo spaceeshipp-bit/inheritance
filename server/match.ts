@@ -10,7 +10,7 @@
 import {
   COUSIN, COUSINS, CRIME_SCENE, DISCONNECT, FULL_VISITS, GRANDMA, HEARING_AID, HEIRLOOM, INTERMISSION_TIME, MISHEARD,
   PREFERENCE_CARDS, QUICKCHAT, READING_TIME, RESULTS_TIME, ROLE_REVEAL_TIME, SECRET, SENSES, SLICE_VISITS, SNAPSHOT_HZ,
-  SPECTACLES, STORM, TICK_HZ, VISITS, VOICE, VOTE_TIME, WILL, WISH, INPUT, PROTOCOL_VERSION, DINNER, ASH, PLAY_DEAD, COFFIN, TANNOY,
+  SPECTACLES, STORM, TICK_HZ, VISITS, VOICE, VOTE_TIME, WILL, WISH, INPUT, PROTOCOL_VERSION, DINNER, ASH, PLAY_DEAD, COFFIN, DUMBWAITER, TANNOY,
 } from '../shared/constants.js';
 import { key } from '../shared/controls.js';
 import { HEIRLOOM_VARIANTS, MAP_IDS, groundHeight, mapById, type MapDef, type MapId } from '../shared/map.js';
@@ -26,6 +26,7 @@ import { applyChange, available, createWill, leader, readingOrder, resetVisitBud
 import { CousinBot, GrandmaBot, type Bot } from './bots.js';
 import { EMOTE, EMOTES, type EmoteId } from '../shared/emotes.js';
 import { PRACTICE, type PracticeRole } from '../shared/practice.js';
+import { shutIn } from './housetricks.js';
 import { EventLog } from './log.js';
 import { ReplayRecorder, type FullFrame } from './replay.js';
 import { writeDiary } from '../shared/story/diary.js';
@@ -141,6 +142,15 @@ export interface Char extends PhysChar {
   buriedIn: string | null;
   buriedUntil: number;
   knockAt: number;
+  /** Going down in the dumbwaiter (the box label of the hatch they went in by) until `ridingUntil`; may ring again from `ringAt`. */
+  riding: string | null;
+  ridingUntil: number;
+  ringAt: number;
+  /** Tumbling: where this tick would have taken them had nothing been in the way (a body bounces off a shut door within the tick). */
+  headedFor: Vec3 | null;
+  /** Tipped out covered in gravy: dripping until then, and which ride (its log index) it came from. */
+  gravyUntil: number;
+  rideLog: number;
   /** The knock (its knockedAt) a tumble is being followed for, the height it started at, and whether it took the stairs. */
   tumbleOf: number;
   tumbleY: number;
@@ -521,6 +531,7 @@ export class Match {
       ashy: 0, ashFrom: null, ashSide: 0, ashTrod: false,
       deadFrom: -Infinity, deadUntil: -Infinity, deadVisit: -1,
       buriedIn: null, buriedUntil: -Infinity, knockAt: -Infinity,
+      riding: null, ridingUntil: -Infinity, ringAt: -Infinity, headedFor: null, gravyUntil: -Infinity, rideLog: -1,
       tumbleOf: -Infinity, tumbleY: 0, tumbleStairs: false,
       micUntil: -Infinity, micAgain: -Infinity,
     };
@@ -883,6 +894,7 @@ export class Match {
     c.input = inp;
     c.ack = inp.seq;
     this.faceInput(c, inp);
+    if (shutIn(c)) return;
     const r = stepCharacter(c, { move: inp.move, yaw: c.yaw, run: inp.run, sneak: inp.sneak, jump: inp.jump }, h, c.parchmentOpen);
     if (r.fellOver) {
       this.dropHeld(c, true);
@@ -968,7 +980,7 @@ export class Match {
     const c = this.chars.get(id);
     const def = EMOTES[emote];
     if (!c || !def || def.who !== c.role) return;
-    if ((this.phase !== 'visit' && this.phase !== 'intermission') || this.pause || c.state !== 'normal' || !c.connected) return;
+    if ((this.phase !== 'visit' && this.phase !== 'intermission') || this.pause || c.state !== 'normal' || !c.connected || shutIn(c)) return;
     if (this.time < c.emoteCd) return;
     if (c.holding || c.charge > 0 || c.plantT > 0 || c.parchmentOpen) {
       this.emit(id, { e: 'toast', text: c.parchmentOpen ? 'Put the quill down first, dear.' : 'Your hands are full.' });
@@ -987,7 +999,7 @@ export class Match {
     let best: Char | null = null, bestScore = Infinity;
     const f = forwardOf(c.yaw + (away ? Math.PI : 0));
     for (const o of this.chars.values()) {
-      if (o === c || o.state === 'sleeping') continue;
+      if (o === c || o.state === 'sleeping' || shutIn(o)) continue;
       const dx = o.body.pos.x - c.body.pos.x, dz = o.body.pos.z - c.body.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > EMOTE.aimRange || d < 1e-3 || Math.abs(o.body.pos.y - c.body.pos.y) > 2) continue;
@@ -1015,7 +1027,7 @@ export class Match {
     if (target && target !== g) this.emit(target.id, { e: 'gesture', by: c.id, emote: def.id, at });
     if (c.role === 'grandma' || !g) return;
     if (this.phase !== 'visit' || this.pause) return;
-    const per = this.perceive(c.body.pos);
+    const per = this.perceiveChar(c);
     const atNana = target === g;
     if (per.identifiable) this.emit(g.id, { e: 'gesture', by: c.id, emote: def.id, at });
     if (def.tone === 'rude') {
@@ -1037,7 +1049,7 @@ export class Match {
       this.emit(g.id, { e: 'toast', text: 'Closer, dear. Nobody can hear a whisper from there.' });
       return false;
     }
-    if (!this.canSeeNow(to.body.pos)) {
+    if (!this.canSeeChar(to)) {
       this.emit(g.id, { e: 'toast', text: 'Who is that? You cannot leave everything to a smudge.' });
       return false;
     }
@@ -1055,6 +1067,10 @@ export class Match {
     const g = this.grandma;
     if (!c || !g || c.role !== 'cousin' || this.phase !== 'visit' || this.pause) return;
     if (accused === id || !this.cousinIds.includes(accused)) return;
+    if (shutIn(c)) {
+      this.emit(id, { e: 'toast', text: 'You cannot tattle from in here. She would only ask what you were doing in it.' });
+      return;
+    }
     if (flatDist(c.body.pos, g.body.pos) > COUSIN.tattleRange || Math.abs(c.body.pos.y - g.body.pos.y) > 1.5) {
       this.emit(id, { e: 'toast', text: `Get within ${COUSIN.tattleRange} m of Nana to tattle.` });
       return;
@@ -1162,6 +1178,10 @@ export class Match {
       this.emit(id, { e: 'toast', text: 'Give her a moment, dear. She may yet wake up.' });
       return false;
     }
+    // Nana is not going to be found in a coffin, or in the dumbwaiter with the gravy.
+    if (c.buriedIn) this.unbury(c, false);
+    if (c.riding) this.letOut(c);
+    c.gravyUntil = -Infinity;
     const old = this.grandma;
     if (old) {
       this.chars.delete(old.id);
@@ -1247,6 +1267,18 @@ export class Match {
     return { band, visible: true, identifiable: band === 'sharp' || band === 'soft', sharp: band === 'sharp', dist: d };
   }
 
+  /** What Grandma perceives of a person: nothing at all of somebody shut in the dumbwaiter. */
+  perceiveChar(c: Char): Perception {
+    if (!c.riding) return this.perceive(c.body.pos);
+    const g = this.grandma;
+    return { band: 'none', visible: false, identifiable: false, sharp: false, dist: g ? dist(g.body.pos, c.body.pos) : Infinity };
+  }
+
+  /** Can Grandma see this person clearly enough to say who they are? */
+  canSeeChar(c: Char): boolean {
+    return this.perceiveChar(c).identifiable;
+  }
+
   /** Can Grandma see this point clearly enough to recognise who (or what) is there? */
   canSeeNow(p: Vec3, height = CHEST_HEIGHT): boolean {
     return this.perceive(p, height).identifiable;
@@ -1257,6 +1289,12 @@ export class Match {
     const g = this.grandma;
     if (!g || !g.connected || this.pause || this.thunder) return 'silent';
     return hearingBand(dist(g.body.pos, p), g.aidT > 0, whisper ? VOICE.whisperRange : Infinity);
+  }
+
+  /** Would Grandma hear a loud noise at `p` (a yowl, a knock, a bell)? As a voice twice as loud; never under the thunder. */
+  private nanaHearsNoise(p: Vec3): boolean {
+    const g = this.grandma?.body.pos;
+    return !!g && this.grandmaHears({ x: (p.x + g.x) / 2, y: (p.y + g.y) / 2, z: (p.z + g.z) / 2 }, false) !== 'silent';
   }
 
   // ───────────── the tick ─────────────
@@ -1295,7 +1333,8 @@ export class Match {
     for (const c of this.chars.values()) this.catchUp(c, h);
     const all = [...this.chars.values()];
     const g = this.grandma;
-    separateCharacters(all, g && !this.options.pushGrandma ? new Set<PhysChar>([g]) : new Set<PhysChar>());
+    // (Two in one coffin are not pushed apart, or the push would put them through the side of it.)
+    separateCharacters(all.filter((c) => !shutIn(c)), g && !this.options.pushGrandma ? new Set<PhysChar>([g]) : new Set<PhysChar>());
     const SPAWNS = this.mapDef.spawns;
     for (const c of all) {
       const spawn = c.role === 'grandma' ? SPAWNS.grandma : SPAWNS.cousins[Math.max(0, this.cousinIds.indexOf(c.id)) % SPAWNS.cousins.length];
@@ -1311,7 +1350,7 @@ export class Match {
           this.log.add({ t: this.time, kind: 'overboard', by, victim: c.id });
         }
       }
-      if (this.phase === 'visit') this.coffinCheck(c);
+      if (this.phase === 'visit') { this.coffinCheck(c); this.hatchCheck(c); }
     }
     this.updateProps(h);
     if (this.phase === 'visit') {
@@ -1325,7 +1364,8 @@ export class Match {
       this.updateGrandmaSystems(h);
       this.updateWish();
       this.updatePlayDead();
-      this.updateAsh();
+      this.updatePrints();
+      this.updateGravy();
       this.updateFound();
       this.updateSummon();
     }
@@ -1355,6 +1395,9 @@ export class Match {
       c.deadUntil += h;
       c.buriedUntil += h;
       c.knockAt += h;
+      c.ridingUntil += h;
+      c.ringAt += h;
+      c.gravyUntil += h;
       c.micUntil += h;
       c.micAgain += h;
       c.yawHold += h;
@@ -1373,7 +1416,7 @@ export class Match {
     const inp = c.input;
     const live = this.phase === 'visit' || this.phase === 'intermission';
     // Playing dead: on the floor, eyes (nearly) shut; she can only look about and get up.
-    const upright = c.state === 'normal' && !(c.role === 'grandma' && this.time < c.deadUntil) && !c.buriedIn;
+    const upright = c.state === 'normal' && !(c.role === 'grandma' && this.time < c.deadUntil) && !shutIn(c);
     if (c.emote) {
       // Moving, acting, picking something up, opening the parchment or falling over ends it.
       const p = c.pressed;
@@ -1389,6 +1432,11 @@ export class Match {
     if (c.buriedIn && c.pressed.interact && this.time >= c.knockAt) {
       c.knockAt = this.time + COFFIN.knockGap;
       this.knock(c.body.pos);
+    }
+    // In the dumbwaiter: all you can do is ring.
+    if (c.riding && c.pressed.interact && this.time >= c.ringAt) {
+      c.ringAt = this.time + DUMBWAITER.ringGap;
+      this.ring(c);
     }
     c.shoveCd = Math.max(0, c.shoveCd - h);
     if (c.role === 'grandma') {
@@ -1416,10 +1464,12 @@ export class Match {
     // Waiting for a lagging player's inputs: on the ground, stand exactly still
     // (so the backlog carries on from here once it arrives); in the air, fall.
     const waiting = canMove && !has;
-    const frozen = waiting && c.body.onGround;
+    const frozen = (waiting && c.body.onGround) || !!c.riding;
     const cmd = !canMove ? null : !waiting
       ? { move: inp.move, yaw: c.yaw, run: inp.run, sneak: inp.sneak, jump: inp.jump }
       : { move: { x: 0, z: 0 }, yaw: c.yaw, run: false, sneak: false, jump: false };
+    const { pos: from, vel: v } = c.body;
+    c.headedFor = c.state === 'ragdoll' ? { x: from.x + v.x * h, y: from.y, z: from.z + v.z * h } : null;
     const r = frozen ? null : stepCharacter(c, cmd, h, c.parchmentOpen);
     const moving = !frozen && Math.hypot(c.body.vel.x, c.body.vel.z) > 0.3;
     c.running = !!cmd && !waiting && c.role === 'cousin' && inp.run && !inp.sneak && moving;
@@ -1475,7 +1525,7 @@ export class Match {
     let best: Char | null = null;
     let bestD = Infinity;
     for (const o of this.chars.values()) {
-      if (o === c || o.state === 'sleeping' || o.buriedIn) continue;
+      if (o === c || o.state === 'sleeping' || shutIn(o)) continue;
       if (o.role === 'grandma' && !this.options.pushGrandma) continue;
       const dx = o.body.pos.x - c.body.pos.x, dz = o.body.pos.z - c.body.pos.z;
       const d = Math.hypot(dx, dz);
@@ -1491,7 +1541,7 @@ export class Match {
     best.charge = 0;
     best.plantT = 0;
     const pos = { ...best.body.pos };
-    const who = this.perceive(c.body.pos);
+    const who = this.perceiveChar(c);
     const vic = this.perceive(pos);
     const seen = who.identifiable;
     // Grandma hears a shove (the "oof") within earshot. Her client only learns
@@ -1626,7 +1676,7 @@ export class Match {
     this.emitAll((to) => {
       const o = this.chars.get(to);
       if (!o) return null;
-      if (to === this.grandmaId) return this.grandmaHears({ x: pos.x + (o.body.pos.x - pos.x) / 2, y: pos.y + (o.body.pos.y - pos.y) / 2, z: pos.z + (o.body.pos.z - pos.z) / 2 }, false) === 'silent' ? null : { e: 'yowl', pos: v3(pos) };
+      if (to === this.grandmaId) return this.nanaHearsNoise(pos) ? { e: 'yowl', pos: v3(pos) } : null;
       return dist(o.body.pos, pos) <= 20 ? { e: 'yowl', pos: v3(pos) } : null;
     });
   }
@@ -1690,7 +1740,7 @@ export class Match {
     const mine = c.itemId ? this.props.get(c.itemId) : undefined;
     if (mine && mine.heldBy && mine.heldBy !== c.id) {
       const holder = this.chars.get(mine.heldBy);
-      if (holder && this.inReach(c, holder.body.pos, COUSIN.reach) && Math.abs(holder.body.pos.y - c.body.pos.y) < 1.2) {
+      if (holder && !shutIn(holder) && this.inReach(c, holder.body.pos, COUSIN.reach) && Math.abs(holder.body.pos.y - c.body.pos.y) < 1.2) {
         holder.holding = null;
         holder.sticky = false;
         holder.plantT = 0;
@@ -1709,7 +1759,7 @@ export class Match {
     let victim: Char | null = null;
     let vd = Infinity;
     for (const o of this.chars.values()) {
-      if (o === c || o.role !== 'cousin' || !o.itemId) continue;
+      if (o === c || o.role !== 'cousin' || !o.itemId || shutIn(o)) continue;
       const it = this.props.get(o.itemId);
       if (!it || it.heldBy !== o.id || !it.onBody) continue;
       if (!this.inReach(c, o.body.pos) || Math.abs(o.body.pos.y - c.body.pos.y) > 1.2) continue;
@@ -1753,7 +1803,7 @@ export class Match {
   /** Why an Interact press did nothing (shown to that player only, at most once a second). */
   private interactHint(c: Char): string {
     const g = this.grandma;
-    const near = (o: Char) => o !== c && o.role === 'cousin' && this.inReach(c, o.body.pos) && Math.abs(o.body.pos.y - c.body.pos.y) <= 1.2;
+    const near = (o: Char) => o !== c && o.role === 'cousin' && !shutIn(o) && this.inReach(c, o.body.pos) && Math.abs(o.body.pos.y - c.body.pos.y) <= 1.2;
     const robbed = [...this.chars.values()].find((o) => near(o));
     if (robbed) return `${robbed.name}'s item is already gone.`;
     if (g && flatDist(c.body.pos, g.body.pos) <= WISH.deliverRange + 0.5) return `Bring Nana what she wished for, then press ${key('interact')} next to her.`;
@@ -1819,7 +1869,7 @@ export class Match {
     let best: Char | null = null;
     let bestD = Infinity;
     for (const o of this.chars.values()) {
-      if (o.role !== 'cousin' || o.state === 'sleeping') continue;
+      if (o.role !== 'cousin' || o.state === 'sleeping' || shutIn(o)) continue;
       const dx = o.body.pos.x - g.body.pos.x, dz = o.body.pos.z - g.body.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > GRANDMA.caneRange || Math.abs(o.body.pos.y - g.body.pos.y) > 1.5) continue;
@@ -1934,7 +1984,7 @@ export class Match {
     // Everyone near the scene, and always the culprit (a thrower can be far from the shards).
     const near = this.cousinIds.filter((id) => {
       const c = this.chars.get(id);
-      return !!c && (id === by || dist(c.body.pos, pos) <= CRIME_SCENE.radius);
+      return !!c && (id === by || (!c.riding && dist(c.body.pos, pos) <= CRIME_SCENE.radius));
     });
     this.crimes.push({ t: this.time, pos: { ...pos }, kind, by, logIndex, near });
   }
@@ -1949,7 +1999,7 @@ export class Match {
   private announce(c: Char, text: string): void {
     c.micUntil = -Infinity;
     const at = this.mapDef.tannoy?.at ?? c.body.pos;
-    const seen = this.canSeeNow(c.body.pos);
+    const seen = this.canSeeChar(c);
     const heard = !this.thunder && !!this.grandma?.connected;
     this.log.add({ t: this.time, kind: 'tannoy', by: c.id, text, seen });
     if (this.phase === 'visit') this.replay.said({ t: r2(this.time), from: c.id, said: text, heard: heard ? text : null });
@@ -1993,13 +2043,13 @@ export class Match {
     if (this.phase === 'visit') this.replay.said({ t: r2(this.time), from: c.id, said: text, heard: nanaHeard });
     // A quick line she got wrong: it goes in her diary as she heard it.
     if (this.phase === 'visit' && !this.pause && quick && line >= 0 && c.role === 'cousin' && nanaHeard !== null && nanaHeard !== text && nanaHeard !== '…') {
-      this.log.add({ t: this.time, kind: 'heard', by: c.id, line, said: text, heard: nanaHeard, seen: this.canSeeNow(c.body.pos) });
+      this.log.add({ t: this.time, kind: 'heard', by: c.id, line, said: text, heard: nanaHeard, seen: this.canSeeChar(c) });
     }
     this.emitAll((to) => {
       if (to === c.id) return plain;
       if (to === this.grandmaId) {
         if (!g || nanaHeard === null) return null;
-        const seen = this.canSeeNow(c.body.pos);
+        const seen = this.canSeeChar(c);
         return { e: 'bubble', from: seen ? c.id : '', text: nanaHeard, quick, whisper: false, ...(seen ? {} : { pos: coarse(c.body.pos) }) };
       }
       const o = this.chars.get(to);
@@ -2034,7 +2084,7 @@ export class Match {
       if (p.kind === 'cat' && !p.resting) this.catSweep(p);
       if (speed > 3 && !p.resting) {
         const ignore = this.time - p.thrownAt < 0.3 ? p.thrownBy : null;
-        const victim = propHitsChar(p, this.chars.values(), ignore);
+        const victim = propHitsChar(p, [...this.chars.values()].filter((c) => !shutIn(c)), ignore);
         if (victim) this.propHitChar(p, victim, speed);
       }
       if (p.kind === 'heirloom' && !p.broken && impact > HEIRLOOM.breakSpeed) this.breakHeirloom(p);
@@ -2078,7 +2128,7 @@ export class Match {
   private propHitChar(p: Prop, victim: Char, speed: number): void {
     if (victim.role === 'grandma' && speed > SPECTACLES.knockOffSpeed && !victim.specsOff && p.thrownBy) {
       const thrower = this.chars.get(p.thrownBy);
-      const who = thrower ? this.perceive(thrower.body.pos) : null;
+      const who = thrower ? this.perceiveChar(thrower) : null;
       this.knockSpecsOff(victim, p.thrownBy, !!who?.identifiable, !!who?.sharp);
     }
     if (victim.state === 'normal' && (victim.role === 'cousin' || this.options.pushGrandma)) {
@@ -2127,7 +2177,7 @@ export class Match {
     p.resting = true;
     const by = p.lastBy && p.lastBy !== this.grandmaId && this.chars.has(p.lastBy) ? p.lastBy : null;
     const culprit = by ? this.chars.get(by) : undefined;
-    const who = culprit ? this.perceive(culprit.body.pos) : this.perceive(p.pos, PROP_MID);
+    const who = culprit ? this.perceiveChar(culprit) : this.perceive(p.pos, PROP_MID);
     const pos = { ...p.pos };
     // Everyone hears a crash, except Grandma under the thunder. She gets the exact
     // spot and which heirloom only if she saw it; otherwise a rough direction to
@@ -2225,7 +2275,7 @@ export class Match {
     if (!g) return;
     const ids = this.cousinIds.filter((id) => {
       const c = this.chars.get(id);
-      if (!c || c.state === 'sleeping') return false;
+      if (!c || c.state === 'sleeping' || c.riding) return false;
       return flatDist(c.body.pos, g.body.pos) > GRANDMA.summonRadius || Math.abs(c.body.pos.y - g.body.pos.y) > 1.5;
     });
     this.emit(g.id, { e: 'summon-ignored', ids });
@@ -2342,8 +2392,113 @@ export class Match {
     this.emitAll((to) => {
       const o = this.chars.get(to);
       if (!o) return null;
-      if (to === this.grandmaId) return this.grandmaHears({ x: pos.x + (o.body.pos.x - pos.x) / 2, y: pos.y + (o.body.pos.y - pos.y) / 2, z: pos.z + (o.body.pos.z - pos.z) / 2 }, false) === 'silent' ? null : { e: 'knock', pos: v3(pos) };
+      if (to === this.grandmaId) return this.nanaHearsNoise(pos) ? { e: 'knock', pos: v3(pos) } : null;
       return dist(o.body.pos, pos) <= COFFIN.knockRange ? { e: 'knock', pos: v3(pos) } : null;
+    });
+  }
+
+  // ───────────── the dumbwaiter ─────────────
+
+  /**
+   * A cousin knocked flying into one of the dumbwaiter's hatches goes down in it
+   * (one passenger at a time: anybody else bounces off the shut doors) and is
+   * tipped out below when the ride is over.
+   */
+  private hatchCheck(c: Char): void {
+    if (c.riding) {
+      if (this.time >= c.ridingUntil) this.tipOut(c);
+      return;
+    }
+    const dw = this.mapDef.dumbwaiter;
+    if (!dw || c.role !== 'cousin' || c.state !== 'ragdoll') return;
+    const p = c.body.pos;
+    for (const hatch of dw.hatches) {
+      const b = this.mapDef.boxes.find((x) => x.label === hatch.label);
+      if (!b) continue;
+      // Against the doors or on the ledge, as with the coffins: a body's width out counts. So does a
+      // body that hit the doors this tick and is already on its way back off them.
+      const m = 0.4;
+      const within = (q: Vec3): boolean => q.x >= b.min.x - m && q.x <= b.max.x + m && q.z >= b.min.z - m && q.z <= b.max.z + m;
+      if (!within(p) && !(c.headedFor && within(c.headedFor))) continue;
+      if (p.y < b.min.y - 0.2 || p.y > b.max.y + 1.6) continue;
+      if ([...this.chars.values()].some((o) => o.riding)) return;
+      const by = c.knockedBy && c.knockedBy !== c.id && this.time - c.knockedAt < 4 ? c.knockedBy : null;
+      // What Nana makes of it depends on where they were as the doors shut, not on the empty hatch after.
+      const per = this.perceiveChar(c), heard = this.nanaHearsNoise(p);
+      const at = { ...p };
+      this.dropHeld(c, false);
+      c.state = 'normal';
+      c.ragdollT = 0;
+      c.charge = 0;
+      c.plantT = 0;
+      c.emote = null;
+      // A new body, so ticks guessed before the doors shut are not replayed inside.
+      c.guess = null;
+      c.body = createBody({ x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 });
+      c.riding = hatch.label;
+      c.ridingUntil = this.time + DUMBWAITER.ride;
+      c.ringAt = this.time + 0.8;
+      c.rideLog = this.log.add({ t: this.time, kind: 'dumbwaiter', by, victim: c.id, hatch: hatch.name });
+      this.emitAll((to) => {
+        if (to !== this.grandmaId) return { e: 'dumbwaiter', id: c.id, pos: v3(c.body.pos) };
+        if (!per.visible && !heard) return null;
+        return { e: 'dumbwaiter', id: per.identifiable ? c.id : '', pos: per.visible ? v3(at) : coarse(at) };
+      });
+      this.emit(c.id, { e: 'toast', text: `The doors clap shut and down you go, in with the gravy. Press ${key('interact')} to ring for service.` });
+      return;
+    }
+  }
+
+  /** Where the dumbwaiter puts somebody down: in front of it, or the nearest clear floor if somebody is standing there. */
+  private outSpot(c: Char): Vec3 {
+    const { out, yaw } = this.mapDef.dumbwaiter!;
+    const f = forwardOf(yaw);
+    const spots = [[0, 0], [0, 0.75], [-0.75, 0], [0.75, 0], [0, 1.5], [-0.75, 0.75], [0.75, 0.75]]
+      .map(([side, ahead]) => ({ x: out.x + f.x * ahead - f.z * side, y: out.y, z: out.z + f.z * ahead + f.x * side }));
+    const clear = (s: Vec3): boolean =>
+      !this.mapDef.boxes.some((b) => b.solid && b.max.y > s.y + 0.3 && b.min.y < s.y + 1.6 && s.x > b.min.x - 0.3 && s.x < b.max.x + 0.3 && s.z > b.min.z - 0.3 && s.z < b.max.z + 0.3)
+      && ![...this.chars.values()].some((o) => o !== c && !o.riding && Math.abs(o.body.pos.y - s.y) < 1.5 && flatDist(o.body.pos, s) < 0.7);
+    return spots.find(clear) ?? spots[0];
+  }
+
+  /** Out of the dumbwaiter and on their feet below, with no fuss and no gravy (the visit is over, or they are Nana now). */
+  private letOut(c: Char): void {
+    c.riding = null;
+    c.ridingUntil = -Infinity;
+    c.guess = null;
+    c.body = createBody(this.outSpot(c));
+  }
+
+  /** The ride is over: out they come on their face, covered in gravy. */
+  private tipOut(c: Char): void {
+    this.letOut(c);
+    // Nobody's shove: whatever they roll into now is the dumbwaiter's doing.
+    knockback(c, forwardOf(this.mapDef.dumbwaiter!.yaw), 3, 1, null, this.time);
+    c.gravyUntil = this.time + DUMBWAITER.gravy;
+    const ride = this.log.events[c.rideLog];
+    if (ride?.kind === 'dumbwaiter') ride.out = this.time;
+    c.ashFrom = { ...c.body.pos };
+    // Family Dinner: Nana counts from now, not from when the doors shut.
+    this.dinnerAway.set(c.id, 0);
+    const at = { ...c.body.pos };
+    const per = this.perceiveChar(c);
+    this.emitAll((to) => {
+      if (to !== this.grandmaId) return { e: 'delivered', id: c.id, pos: v3(at) };
+      if (!per.visible && !this.nanaHearsNoise(at)) return null;
+      return { e: 'delivered', id: per.identifiable ? c.id : '', pos: per.visible ? v3(at) : coarse(at) };
+    });
+    this.emit(c.id, { e: 'toast', text: `Delivered to ${this.mapDef.dumbwaiter!.outName}, covered in gravy. Nobody innocent has ever looked like this.` });
+  }
+
+  /** Ding, from inside the dumbwaiter: whoever is in earshot hears it, and so does the passenger. */
+  private ring(c: Char): void {
+    const pos = c.body.pos;
+    this.emitAll((to) => {
+      if (to === c.id) return { e: 'ring', pos: v3(pos) };
+      const o = this.chars.get(to);
+      if (!o) return null;
+      if (to === this.grandmaId) return this.nanaHearsNoise(pos) ? { e: 'ring', pos: this.perceive(pos).visible ? v3(pos) : coarse(pos) } : null;
+      return dist(o.body.pos, pos) <= DUMBWAITER.ringRange ? { e: 'ring', pos: v3(pos) } : null;
     });
   }
 
@@ -2392,35 +2547,39 @@ export class Match {
     if (g && g.deadUntil > -Infinity && this.time >= g.deadUntil) this.riseFromDead(g, true);
   }
 
-  // ───────────── Grandpa's ashes ─────────────
+  // ───────────── Grandpa's ashes, and gravy ─────────────
 
   /**
    * Whoever stands in the pile gets ash on their shoes and leaves a print every
-   * ASH.stride m until it wears off. Every ASH.sendEvery s the new prints go to
-   * the cousins, and to Grandma the ones she can now see.
+   * ASH.stride m until it wears off. Whoever is dripping gravy leaves that
+   * instead, further apart as it dries, and the ash is still there under it.
+   * Every ASH.sendEvery s the new prints go to the cousins, and to Grandma the
+   * ones she can now see.
    */
-  private updateAsh(): void {
-    if (this.ashPiles.length === 0) return;
+  private updatePrints(): void {
+    if (this.ashPiles.length === 0 && this.prints.length === 0 && ![...this.chars.values()].some((c) => this.time < c.gravyUntil)) return;
     for (const c of this.chars.values()) {
-      if (c.state === 'sleeping' || !c.body.onGround) continue;
+      if (c.state === 'sleeping' || c.riding || !c.body.onGround) continue;
       const p = c.body.pos;
+      const wet = (c.gravyUntil - this.time) / DUMBWAITER.gravy;
+      const gravy = wet > 0;
       if (this.ashPiles.some((a) => flatDist(a, p) < ASH.pileRadius && Math.abs(a.y - p.y) < 0.6)) {
-        if (c.ashy === 0) c.ashFrom = { ...p };
+        if (c.ashy === 0 && !gravy) c.ashFrom = { ...p };
         c.ashy = ASH.prints;
         if (!c.ashTrod) this.trodInAsh(c);
       }
-      if (c.ashy <= 0 || !c.ashFrom) continue;
+      if ((c.ashy <= 0 && !gravy) || !c.ashFrom) continue;
       const dx = p.x - c.ashFrom.x, dz = p.z - c.ashFrom.z;
-      if (Math.hypot(dx, dz) < ASH.stride) continue;
-      this.prints.push({ x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(Math.atan2(-dx, -dz)), side: c.ashSide, t: r2(this.time), by: c.id, nanaSaw: false, sent: false });
+      if (Math.hypot(dx, dz) < (gravy ? DUMBWAITER.stride * (3 - 2 * wet) : ASH.stride)) continue;
+      this.prints.push({ x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(Math.atan2(-dx, -dz)), side: c.ashSide, t: r2(this.time), by: c.id, nanaSaw: false, sent: false, ...(gravy ? { gravy } : {}) });
       if (this.prints.length > ASH.maxPrints) this.prints.shift();
       c.ashSide = c.ashSide ? 0 : 1;
       c.ashFrom = { ...p };
-      c.ashy--;
+      if (!gravy) c.ashy--;
     }
     if (this.time < this.nextPrintFlush) return;
     this.nextPrintFlush = this.time + ASH.sendEvery;
-    const show = ({ x, y, z, yaw, side, t }: Print): AshPrint => ({ x, y, z, yaw, side, t });
+    const show = ({ x, y, z, yaw, side, t, gravy }: Print): AshPrint => ({ x, y, z, yaw, side, t, ...(gravy ? { gravy } : {}) });
     const fresh = this.prints.filter((pr) => !pr.sent);
     for (const pr of fresh) pr.sent = true;
     const seen: AshPrint[] = [];
@@ -2435,6 +2594,15 @@ export class Match {
     });
   }
 
+  /** Note (for the reading) when Nana first catches sight of somebody dripping and can tell who it is. */
+  private updateGravy(): void {
+    for (const c of this.chars.values()) {
+      if (this.time >= c.gravyUntil) continue;
+      const ride = this.log.events[c.rideLog];
+      if (ride?.kind === 'dumbwaiter' && ride.sawGravy === undefined && this.canSeeChar(c)) ride.sawGravy = this.time;
+    }
+  }
+
   /** First time in the ashes this match: a word in their ear, and in the log (a moment if they were shoved in). */
   private trodInAsh(c: Char): void {
     c.ashTrod = true;
@@ -2443,7 +2611,7 @@ export class Match {
       this.emit(c.id, { e: 'toast', text: "You've trodden in Grandpa. He'd have laughed." });
       return;
     }
-    const seen = this.perceive(c.body.pos).identifiable;
+    const seen = this.canSeeChar(c);
     this.log.add({ t: this.time, kind: 'ash', by: c.id, pushedBy, seen });
     this.emit(c.id, { e: 'toast', text: pushedBy ? `${this.nameOf(pushedBy)} shoved you into Grandpa! Your shoes will leave a trail.` : "You've trodden in Grandpa! Your shoes will leave a trail." });
   }
@@ -2580,7 +2748,7 @@ export class Match {
     // The floors have been hoovered (the pile itself is still there).
     if (this.prints.length) this.emitAll({ e: 'prints', prints: [], clear: true });
     this.prints = [];
-    for (const c of this.chars.values()) { c.ashy = 0; c.ashFrom = null; }
+    for (const c of this.chars.values()) { c.ashy = 0; c.ashFrom = null; c.gravyUntil = -Infinity; }
     this.thunderFrom = Infinity;
     this.thunderUntil = -Infinity;
     this.thunderSent = true;
@@ -2635,7 +2803,7 @@ export class Match {
       g.specsT = 0;
       if (this.playingDead) this.riseFromDead(g, false);
     }
-    for (const c of this.chars.values()) if (c.buriedIn) this.unbury(c, false);
+    for (const c of this.chars.values()) { if (c.buriedIn) this.unbury(c, false); if (c.riding) this.letOut(c); }
     if (this.wish) this.endWish(true);
     this.nextWishAt = Infinity;
     this.dark = false;
@@ -2734,7 +2902,8 @@ export class Match {
     const T = this.mapDef.dinner.table;
     for (const id of this.cousinIds) {
       const c = this.chars.get(id);
-      if (!c || c.state === 'sleeping') continue;
+      // Going down in the dumbwaiter is nobody's idea of leaving the table: the count stands still.
+      if (!c || c.state === 'sleeping' || c.riding) continue;
       const p = c.body.pos;
       const dx = Math.max(T.minX - p.x, 0, p.x - T.maxX), dz = Math.max(T.minZ - p.z, 0, p.z - T.maxZ);
       const away = Math.hypot(dx, dz) > DINNER.away || p.y > 1.5;
@@ -2793,7 +2962,8 @@ export class Match {
   /** One frame of What Nana Saw: the truth, and how Grandma perceived each character. */
   private replayFrame(): FullFrame {
     const g = this.grandma;
-    const chars = [...this.chars.values()].map((c) => {
+    // (Somebody inside the dumbwaiter is not there to be drawn.)
+    const chars = [...this.chars.values()].filter((c) => !c.riding).map((c) => {
       let seen: ReplaySeen = 'none';
       if (c === g) seen = 'self';
       else if (g && g.state !== 'sleeping') {
@@ -2905,6 +3075,8 @@ export class Match {
     if (c.ashy > 0) s.ashy = true;
     if (c.role === 'grandma' && this.time < c.deadUntil) s.dead = true;
     if (c.buriedIn) s.buried = c.buriedIn;
+    if (c.riding) s.riding = c.riding;
+    if (this.time < c.gravyUntil) s.gravy = true;
     // How far the server has got with your inputs is for your own prediction only.
     if (forId === c.id) s.ack = g ? g.base : c.ack;
     if (c.role === 'grandma') {
@@ -2954,6 +3126,8 @@ export class Match {
     const known = new Map<string, Perception>();
     for (const c of this.chars.values()) {
       if (c === g) { chars.push(this.charSnap(c, this.petId, g.id)); continue; }
+      // In the dumbwaiter: gone, and whatever is on them with it.
+      if (c.riding) continue;
       const per = this.perceive(c.body.pos);
       known.set(c.id, per);
       const steps = this.footstepRange(c);
@@ -2961,7 +3135,7 @@ export class Match {
       if (!per.visible && (this.thunder || per.dist > Math.max(SENSES.mumble, steps))) continue;
       const s = this.charSnap(c, this.petId, g.id);
       delete s.ack;
-      if (!per.identifiable) { s.holding = null; s.charge = 0; s.plant = 0; s.whispering = false; delete s.ashy; }
+      if (!per.identifiable) { s.holding = null; s.charge = 0; s.plant = 0; s.whispering = false; delete s.ashy; delete s.gravy; }
       // A shape she can make out may be seen dancing; someone she only hears may not.
       if (!per.visible) { delete s.emote; delete s.emoteT; }
       chars.push(s);

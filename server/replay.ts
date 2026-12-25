@@ -14,9 +14,9 @@ const KEEP = 10;
 const BEFORE = 5;
 const AFTER = 2;
 /** Clips kept per kind of event, first come first kept: a shove-fest does not crowd out the plant. */
-const CLIPS_PER_KIND: Partial<Record<LogEvent['kind'], number>> = { shove: 6, break: 6, plant: 6, steal: 3, 'knock-specs': 2, rude: 4, overboard: 3 };
+const CLIPS_PER_KIND: Partial<Record<LogEvent['kind'], number>> = { shove: 6, break: 6, plant: 6, steal: 3, 'knock-specs': 2, rude: 4, overboard: 3, dumbwaiter: 3 };
 /** Which moments make the best replays, best first. Big Cut is Nana's own doing: nothing hidden to show. */
-const PRIORITY: Partial<Record<MomentKind, number>> = { framed: 5, overboard: 5, 'love-you-nana': 4, 'behind-her-back': 4, 'caught-red-handed': 3, 'favourite-broken': 3, thunder: 4, grandpa: 3, graveside: 6, mourner: 4, catapult: 5, buried: 6, tumble: 5, tannoy: 3, cheek: 2 };
+const PRIORITY: Partial<Record<MomentKind, number>> = { framed: 5, overboard: 5, 'love-you-nana': 4, 'behind-her-back': 4, 'caught-red-handed': 3, 'favourite-broken': 3, thunder: 4, grandpa: 3, graveside: 6, mourner: 4, catapult: 5, buried: 6, dumbwaiter: 6, tumble: 5, tannoy: 3, cheek: 2 };
 /** Replays sent with the reading. */
 export const REPLAYS_AT_READING = 3;
 
@@ -53,6 +53,8 @@ export class ReplayRecorder {
   event(ev: LogEvent, index: number, sweetTalkAt: number | null): void {
     const cap = CLIPS_PER_KIND[ev.kind];
     if (cap === undefined) return;
+    // Fell into the dumbwaiter unaided: the camera follows whoever did it, and there is nobody left to follow.
+    if (ev.kind === 'dumbwaiter' && !ev.by) return;
     const n = this.perKind.get(ev.kind) ?? 0;
     if (n >= cap) return;
     this.perKind.set(ev.kind, n + 1);

@@ -109,7 +109,7 @@ describe("Nana's Diary", () => {
 
   it('every reason the margin can give is recognised', () => {
     for (const why of ["found Bea's phone where it shouldn't be", 'Bea was near a shove', 'saw Bea at a shove', 'saw Bea at a broken heirloom', 'saw Bea at the favourite heirloom', 'saw Bea at a theft', 'saw Bea at planting evidence',
-      'saw Bea blow a raspberry at her', 'Bea left the dinner table', 'Gus told her it was Bea', 'a feeling in her bones', 'Bea ran her errand', 'Bea said such lovely things', 'a soft spot for them']) expect(toldKind({ why }), why).not.toBeNull();
+      'saw Bea blow a raspberry at her', 'Bea was dripping gravy', 'Bea left the dinner table', 'Gus told her it was Bea', 'a feeling in her bones', 'Bea ran her errand', 'Bea said such lovely things', 'a soft spot for them']) expect(toldKind({ why }), why).not.toBeNull();
   });
 
   it('a day on which nothing happened: seven cousins, seven different entries', () => {
@@ -142,6 +142,15 @@ const RICH: LogEvent[] = [
   { t: 140, kind: 'tattle', by: 'a', accused: 'd' }, { t: 150, kind: 'heard', by: 'b', line: 1, said: 'It was HIM!', heard: 'Is it ham?', seen: true }, { t: 160, kind: 'shove', by: 'd', victim: 'b', pos, seen: true, sharp: true },
   { t: 165, kind: 'break', by: 'c', heirloom: 'heirloom-vase', favourite: false, pos, seen: true }, { t: 170, kind: 'doze', by: 'c', up: false }, { t: 180, kind: 'takeover', by: 'x' },
 ];
+/** Rides in the dumbwaiter: pushed, caned, fallen in; met by Nana after, or not; and one the end of the visit cut short. */
+const RIDE = {
+  pushed: { t: 20, kind: 'dumbwaiter', by: 'b', victim: 'a', hatch: 'the dining room hatch', out: 25 },
+  met: { t: 20, kind: 'dumbwaiter', by: 'b', victim: 'a', hatch: 'the hatch under the gallery', out: 25, sawGravy: 30 },
+  caned: { t: 20, kind: 'dumbwaiter', by: 'g', victim: 'a', hatch: 'the hatch under the gallery', out: 25, sawGravy: 30 },
+  fell: { t: 20, kind: 'dumbwaiter', by: null, victim: 'a', hatch: 'the dining room hatch', out: 25 },
+  cut: { t: 20, kind: 'dumbwaiter', by: 'b', victim: 'a', hatch: 'the dining room hatch' },
+} satisfies Record<string, LogEvent>;
+const TUT: LogEvent = { t: 32, kind: 'will', target: 'a', moved: -5, via: 'tut' };
 
 describe('the front page', () => {
   it('the same match always prints the same page, and another seed another one', () => {
@@ -152,7 +161,7 @@ describe('the front page', () => {
   });
 
   it('a story about two people names them both', () => {
-    for (const k of ['overboard', 'buried', 'stairs', 'banister', 'framed', 'loveyou', 'ash-pushed', 'wrongvote', 'lie'] as const) {
+    for (const k of ['overboard', 'buried', 'served', 'stairs', 'banister', 'framed', 'loveyou', 'ash-pushed', 'wrongvote', 'lie'] as const) {
       for (const o of COPY[k].opens) { expect(o, k).toContain('{a}'); expect(o, k).toContain('{v}'); }
     }
   });
@@ -169,6 +178,7 @@ describe('the front page', () => {
       story(RICH, { shares: { a: 40, b: 40, c: 20, d: 0 } }), story([]), story([], { shares: { a: 25, b: 25, c: 25, d: 25 } }), story([RICH[1]], { shares: { a: 10, b: 20, c: 60, d: 10 } }),
       story([RICH[1]], { shares: { a: 10, b: 20, c: 40, d: 30 } }), story([RICH[1], RICH[11], RICH[12]], { shares: { a: 45, b: 25, c: 20, d: 10 } }),
       story([{ t: 5, kind: 'will', target: 'b', moved: -30, via: 'parchment' }], { moments: [{ kind: 'big-cut', t: 5, actor: 'g', victim: 'b', text: 'Nana cut Barnaby by 30 points in one go.' }] }),
+      story([RIDE.pushed]), story([RIDE.met, TUT]), story([RIDE.met]), story([RIDE.caned]), story([RIDE.fell]), story([RIDE.cut]),
       // On their own, so that nothing better crowds them out.
       ...([[RICH[0], RICH[1]], [RICH[8]], [RICH[10]], [RICH[14]], [RICH[23]], [RICH[21]], [RICH[22]]] as LogEvent[][]).map((e) => story(e)),
       story([RICH[1]], { shares: { a: 50, b: 50, c: 0, d: 0 }, votedWorst: 'c', votes: { c: 2 }, grandmaScore: 12 }),
@@ -195,6 +205,31 @@ describe('the front page', () => {
     }));
     const missing = (Object.keys(COPY) as (keyof typeof COPY)[]).filter((k) => !kinds.includes(k));
     expect(missing).toEqual([]);
+  });
+
+  it('the dumbwaiter: whoever did it is named, Nana is Nana, and what she made of the gravy is what she did', () => {
+    const text = (e: LogEvent[]): string[] => pages(story(e), 60).map((p) => [p.lead, ...p.stories].map((s) => `${s.headline} ${s.paras.join(' ')}`).find((s) => /gravy|scullery|dumbwaiter/i.test(s)) ?? '');
+    for (const s of text([RIDE.pushed])) { expect(s).toMatch(/Agatha/); expect(s).toMatch(/Barnaby/); expect(s).not.toMatch(/watched|drip past|%/); }
+    for (const s of text([RIDE.met, TUT])) expect(s).toMatch(/5%/);
+    for (const s of text([RIDE.met])) expect(s).toMatch(/come back brown|drip past/);
+    for (const s of text([RIDE.caned])) { expect(s).toMatch(/Nana Dot/); expect(s).not.toMatch(/saw none of it|facing the other way|noticed nothing/); }
+    for (const s of text([RIDE.fell])) expect(s).not.toMatch(/Barnaby/);
+    // Let out when the visit ended: nobody was tipped out anywhere, and there was no gravy to report.
+    for (const s of text([RIDE.cut])) expect(s).toBe('');
+  });
+
+  it('the dumbwaiter in the diary: gravy only if she laid eyes on it, and never told twice', () => {
+    for (const e of wordings(story([RIDE.met]), 'a')) { expect(e.belief).toMatch(/gravy|brown/); expect(e.truth).toMatch(/Barnaby/); }
+    for (const e of wordings(story([RIDE.met, TUT]), 'a')) expect(e.belief).toMatch(/share|saw to it/);
+    for (const e of wordings(story([RIDE.pushed]), 'a')) { expect(e.belief).not.toMatch(/gravy|brown/); expect(e.truth).toMatch(/dumbwaiter|hatch/); }
+    for (const e of wordings(story([RIDE.caned]), 'a')) expect(e.truth).toMatch(/cane/);
+    for (const e of wordings(story([RIDE.cut]), 'a')) expect(e.belief + e.truth).not.toMatch(/gravy|dumbwaiter/);
+    const i = story([RIDE.met, TUT]);
+    const log = new EventLog((id) => NAMES[id] ?? id); log.nana = 'g';
+    for (const e of [RIDE.met, TUT]) log.add(e);
+    const told = log.reasons();
+    expect(told.map((x) => toldKind(x))).toEqual(['gravy']);
+    for (const e of wordings({ ...i, told }, 'a')) expect(e.belief).not.toMatch(/gravy|brown/);
   });
 
   it('reports what happened: who did it, to whom, and what Nana did about it', () => {

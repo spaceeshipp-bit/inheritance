@@ -434,6 +434,9 @@ export const BOTS = {
     stalkFor: 12,
     /** Somebody who wanders out of line is followed about for this long (s), in case. */
     disposeLinger: 3.5,
+    /** Wandering near a dumbwaiter's hatch (within this many m), a bot goes and looks in it this often. */
+    peek: 0.3,
+    peekRange: 12,
     /** House-wide, this long between disposals (s) (they are news; six in a visit are a queue). */
     disposeGap: 32,
     /** With Mittens about and a clear shot: how often a bot uses her instead of its hands, or (each look round) just because; and how far it will go for her (m). */
@@ -466,6 +469,9 @@ export const BOTS = {
     tutNearShove: 0.15,
     /** Tut someone she sees carrying another cousin's signature item. */
     tutThief: 0.3,
+    /** Somebody she can identify comes past dripping gravy: that much more suspicious, and a Tut this often. One chance a dunking, and only on a hunch's budget. */
+    gravySuspicion: 0.8,
+    tutGravy: 0.4,
     /**
      * Whose signature item someone is carrying: each glance, up close (sharp sight) she notices
      * this often; through the blur only when looking right at them (within noticeCone degrees),

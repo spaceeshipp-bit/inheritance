@@ -6,6 +6,7 @@
 //
 // Players' names and typed lines go in as plain text, cleaned and capped; the
 // client draws them on a canvas and never as markup.
+import { DUMBWAITER } from '../constants.js';
 import { EMOTES } from '../emotes.js';
 import type { FrontPage, LogEvent, Moment, PaperStory, Woodcut } from '../types.js';
 import { adsFor } from './ads.js';
@@ -93,7 +94,12 @@ function fromMoment(f: Facts, m: Moment): Omit<Lead, 't' | 'a' | 'v'> | null {
       return c ? story('caught', 6.8, 'eye', { act: rapSheet(f, [c]) }, true) : null;
     }
     case 'promise': return null; // told once, below, with everybody she promised it to
-    case 'dumbwaiter': return null; // (stub: the front page's story is on its way)
+    case 'dumbwaiter': {
+      // Cut short by the end of the visit, nobody came out and there was no gravy: no story.
+      const e = at('dumbwaiter', (x) => x.victim === (m.victim ?? m.actor));
+      if (e?.out === undefined) return null;
+      return story(!m.victim ? 'served-self' : m.actor === f.input.grandma ? 'sent-back' : 'served', m.victim ? 10 : 8.6, 'dumbwaiter', { hatch: e.hatch });
+    }
   }
 }
 
@@ -167,6 +173,20 @@ function aftermath(f: Facts, s: Lead, pen: Pen): string {
   const ma = moved(a), mv = moved(v);
   const seen = s.seen ?? !!f.by.get(a ?? '')?.crimes.some((c) => c.seen && s.t - c.t >= 0 && s.t - c.t < 4);
   const slots: Slots = { nana: f.nana, a: a ? f.nm(a) : '', v: v ? f.nm(v) : '', k: Math.abs(ma), j: Math.abs(mv) };
+  // Gravy: what she made of whoever came back in it, if she met them.
+  const eater = s.kind === 'served-self' ? a : s.kind === 'served' || s.kind === 'sent-back' ? v : null;
+  if (eater) {
+    const met = f.by.get(eater)?.served.find((e) => e.t === s.t)?.sawGravy;
+    const v = f.nm(eater);
+    if (met !== undefined) {
+      const cut = -(f.by.get(eater)?.will ?? []).filter((w) => w.t >= met && w.t - met < DUMBWAITER.gravy && w.via === 'tut').reduce((n, w) => n + w.moved, 0);
+      return cut > 0
+        ? pen.line(['{nana} met {v} coming back in gravy, asked nothing, and took {j}%.', 'It cost {v} {j}% as well. {nana} says nobody innocent has ever looked like that.'], { ...slots, v, j: cut })
+        : pen.line(['{nana} watched {v} come back brown, and asked if there was any left.', '{nana} saw {v} drip past, and has sent for a cloth and a solicitor.'], { ...slots, v });
+    }
+    // Her own cane did it: there is nothing to be said about whether she noticed.
+    if (s.kind !== 'served') return '';
+  }
   if (s.kind === 'mourner' || s.kind === 'tannoy' || s.kind === 'swim' || s.kind === 'fellin' || s.kind === 'ash' || s.kind === 'lie') {
     if (a && ma > 0) return pen.line(['{a} was up {k}% within the minute.', 'It was worth {k}% to {a}.'], slots);
     if (s.kind === 'lie' && mv < 0) return pen.line(['It cost {v} {j}%.', '{v} was {j}% poorer within the minute.'], slots);
@@ -231,7 +251,7 @@ function brief(f: Facts, pen: Pen, used: readonly Lead[], all: readonly Lead[]):
   if (shoves > 1) stats.push(pen.line(['Shoves: {k}. Seen by {nana}: {j}. Described as hugs: {k}.', '{K} shoves were recorded. {nana} saw {j}. The rest were “the floor”.', 'Falls blamed on carpet: {k}. Carpet cleared of: {k}.', 'There were {k} shoves in all, of which {j} took place where {nana} could see. Practice is telling.'], { nana: f.nana, k: count(shoves), K: cap(count(shoves)), j: seen ? count(seen) : 'none' }));
   if (sweet > 1) stats.push(pen.line(['{nana} was told she was loved {k}, a record for a day with a solicitor in it.', 'Kind words said to {nana}: {j}. Kind words said to anybody else: none.', '{nana} was paid {j} compliments. She has asked what they want for them.'], { nana: f.nana, k: times(sweet), j: count(sweet) }));
   if (thefts > 1) stats.push(pen.line(['{K} belongings changed hands without a word. Their owners have several.'], { K: cap(count(thefts)) }));
-  const nobody = f.cousins.find((c) => !c.crimes.length && !c.shoved.length && !c.naps.length);
+  const nobody = f.cousins.find((c) => !c.crimes.length && !c.shoved.length && !c.naps.length && !c.served.length);
   if (nobody) stats.push(pen.line(['Nothing happened to {n}, and {n} did nothing. {n} is available for interview.'], { n: nobody.name }));
   // One figure, whichever comes up, then the fillers in order.
   if (stats.length) add(stats[pen.int(0, stats.length - 1)]);
