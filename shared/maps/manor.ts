@@ -225,6 +225,9 @@ const BOXES: Box[] = [
   box('wall', -6.9, 0, -21, -5.1, 2.3, -20.45, 'Silver cabinet'),
   box('wall', 6.9, 0, -20.7, 7.6, 2.0, -20.0, 'Suit of armour'),
   box('counter', -2.0, 0, -12.85, 2.0, 0.95, -12.3, 'Sideboard'),
+  // The dumbwaiter's shaft is in the wall between the dining room and the hall: a hatch on each side of it.
+  box('counter', 5.8, 0, -12.85, 7.0, 0.9, -12.3, 'Dumbwaiter hatch dining'),
+  box('counter', 5.8, 0, -12, 7.0, 0.9, -11.5, 'Dumbwaiter hatch hall'),
 
   // ───────── Grandpa's study ─────────
   box('table', 11.6, 0, -19.0, 13.8, 0.78, -18.0, 'Study desk'),
@@ -332,6 +335,13 @@ export const MANOR: MapDef = {
     { min: { x: 15.9, y: -1, z: -6.4 }, max: { x: 20.7, y: HT.scullery + 0.3, z: 3.4 } },
   ],
   boxes: BOXES,
+  dumbwaiter: {
+    hatches: [
+      { label: 'Dumbwaiter hatch dining', name: 'the dining room hatch' },
+      { label: 'Dumbwaiter hatch hall', name: 'the hatch under the gallery' },
+    ],
+    out: { x: 18.4, y: 0, z: 2.0 }, yaw: 0, outLabel: 'Dumbwaiter', outName: 'the scullery',
+  },
   ramps: [
     // The grand staircase: from the hall floor at z = -2 up to the gallery at z = -8.
     { minX: -1.5, maxX: 1.5, zStart: -2, zEnd: -8, yStart: 0, yEnd: GALLERY_Y, steps: 15, label: 'Grand staircase' },

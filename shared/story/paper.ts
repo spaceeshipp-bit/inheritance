@@ -93,6 +93,7 @@ function fromMoment(f: Facts, m: Moment): Omit<Lead, 't' | 'a' | 'v'> | null {
       return c ? story('caught', 6.8, 'eye', { act: rapSheet(f, [c]) }, true) : null;
     }
     case 'promise': return null; // told once, below, with everybody she promised it to
+    case 'dumbwaiter': return null; // (stub: the front page's story is on its way)
   }
 }
 

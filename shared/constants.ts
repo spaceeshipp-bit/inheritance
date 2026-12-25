@@ -226,6 +226,15 @@ export const TANNOY = { range: 1.6, window: 10, cooldown: 25 } as const;
 export const COFFIN = { buried: 6, knockGap: 0.6, knockRange: 12 } as const;
 
 /**
+ * The dumbwaiter (the manor): whoever is knocked into a hatch rides it for
+ * `ride` s (they may ring its bell, E, every `ringGap` s; anyone within
+ * `ringRange` m hears), then is tipped out covered in gravy for `gravy` s,
+ * leaving brown footprints as the ashes leave grey ones, `stride` m apart. One
+ * passenger at a time.
+ */
+export const DUMBWAITER = { ride: 5, ringGap: 0.6, ringRange: 12, gravy: 25, stride: 0.6 } as const;
+
+/**
  * Grandma plays dead (once a visit, G): she drops where she stands for up to
  * `max` s (she can get up after `minDown`), peeking through her lashes: all
  * round her, everything within `peek` m (`peekDark` by candlelight) is sharp,

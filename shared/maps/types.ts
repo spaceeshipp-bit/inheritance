@@ -101,6 +101,13 @@ export interface MapDef {
    */
   coffins?: { label: string; name: string }[];
   /**
+   * A dumbwaiter: a cousin knocked flying into one of its `hatches` (boxes, by
+   * label; `name` is how the moment says it) goes down in it and is tipped out
+   * at `out`, DUMBWAITER.ride seconds later, covered in gravy. `outLabel` is
+   * the box it comes out of; `yaw` is the way they are tipped (forwardOf).
+   */
+  dumbwaiter?: { hatches: { label: string; name: string }[]; out: Vec3; yaw: number; outLabel: string; outName: string };
+  /**
    * A public-address microphone (the care home's reception tannoy): a cousin
    * within TANNOY.range presses E and their next line is heard all over the
    * building, Nana included, clearly, but not who said it unless she can see them.

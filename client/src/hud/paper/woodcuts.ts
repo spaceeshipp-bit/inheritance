@@ -444,6 +444,7 @@ const CUTS: Record<Woodcut, (k: Pen) => void> = {
     solid(k, path('M70,50 C50,34 48,14 60,10 C68,8 72,16 72,20 C74,14 82,8 90,14 C98,22 88,40 70,50 Z'), [48, 8, 48, 42], 0.5);
     solid(k, circle(80, 60, 2.6), undefined, 0, 1.6);
   },
+  dumbwaiter: () => { /* (stub: the picture is on its way) */ },
   sleeper: (k) => {
     ground(k, 176);
     solid(k, path('M40,176 L40,96 C40,66 66,64 74,88 L78,130 L222,130 L226,88 C234,64 260,66 260,96 L260,176 Z'), [40, 66, 220, 110], 0.3);

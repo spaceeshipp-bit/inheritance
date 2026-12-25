@@ -106,7 +106,7 @@ export interface SnapMsg {
 }
 
 /** One grey footprint: where, which way the foot pointed, which foot (0 left, 1 right), and when (match time). */
-export interface AshPrint { x: number; y: number; z: number; yaw: number; side: 0 | 1; t: number }
+export interface AshPrint { x: number; y: number; z: number; yaw: number; side: 0 | 1; t: number; gravy?: boolean }
 
 export type GameEvent =
   /**
@@ -145,6 +145,14 @@ export type GameEvent =
   /** A coffin lid slams on someone (`id`), or someone inside knocks to be let out. */
   | { e: 'buried'; id: string; pos: Vec3 }
   | { e: 'knock'; pos: Vec3 }
+  /**
+   * The dumbwaiter: its doors clap shut on someone and down they go; the bell,
+   * rung from inside; and the ding as it tips them out. For Grandma: only what
+   * she can hear, `id` is '' unless she could see who, `pos` rough if unseen.
+   */
+  | { e: 'dumbwaiter'; id: string; pos: Vec3 }
+  | { e: 'ring'; pos: Vec3 }
+  | { e: 'delivered'; id: string; pos: Vec3 }
   /** Ding-dong: someone has the tannoy microphone (an announcement follows). */
   | { e: 'dingdong'; pos: Vec3 }
   | { e: 'risen'; pos: Vec3 }

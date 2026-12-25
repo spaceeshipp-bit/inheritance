@@ -59,6 +59,10 @@ export interface CharSnap {
   dead?: boolean;
   /** Shut in an open coffin (its box label): hidden under the lid. */
   buried?: string;
+  /** Going down in the dumbwaiter (the hatch's box label): hidden until tipped out. */
+  riding?: string;
+  /** Covered in gravy, dripping. Grandma: only on someone she can identify. */
+  gravy?: boolean;
   /** Grey to the ankles from Grandpa's ashes (still leaving footprints). Grandma: only on someone she can identify. */
   ashy?: boolean;
   /** A gesture or dance under way, and how far into it (s). */
@@ -107,7 +111,7 @@ export interface WishInfo {
 }
 
 /** A tagged moment (for the Reading of the Will highlight list and achievements). */
-export type MomentKind = 'love-you-nana' | 'framed' | 'caught-red-handed' | 'big-cut' | 'favourite-broken' | 'behind-her-back' | 'cheek' | 'overboard' | 'thunder' | 'grandpa' | 'graveside' | 'mourner' | 'catapult' | 'buried' | 'tumble' | 'tannoy' | 'promise';
+export type MomentKind = 'love-you-nana' | 'framed' | 'caught-red-handed' | 'big-cut' | 'favourite-broken' | 'behind-her-back' | 'cheek' | 'overboard' | 'thunder' | 'grandpa' | 'graveside' | 'mourner' | 'catapult' | 'buried' | 'tumble' | 'tannoy' | 'promise' | 'dumbwaiter';
 export interface Moment {
   kind: MomentKind;
   t: number;
@@ -154,6 +158,8 @@ export type LogEvent =
   | { t: number; kind: 'tumble'; by: string; victim: string; height: number; stairs: boolean }
   /** Shoved into an open coffin and shut in (`by`: whoever knocked them flying). */
   | { t: number; kind: 'buried'; by: string | null; victim: string; coffin: string }
+  /** Knocked into the dumbwaiter by `by` and sent down to the scullery; `hatch`: which one, by name. */
+  | { t: number; kind: 'dumbwaiter'; by: string | null; victim: string; hatch: string }
   /** Mittens, thrown by `by`, knocked an heirloom flying. */
   | { t: number; kind: 'catapult'; by: string; heirloom: string }
   /** Grandma dropped to play dead (`up`: and got up again). */
@@ -331,7 +337,7 @@ export interface DiaryEntry {
 /** The pictures the newspaper can print (drawn in code: client/src/hud/paper/woodcuts.ts). */
 export type Woodcut =
   | 'vase' | 'bust' | 'clock' | 'urn' | 'portrait' | 'teapot' | 'coffin' | 'lifebelt' | 'stairs' | 'cat' | 'tannoy' | 'tears'
-  | 'footprints' | 'scissors' | 'exhibit' | 'nana' | 'eye' | 'crown' | 'saw' | 'secret' | 'push' | 'sleeper' | 'tea';
+  | 'footprints' | 'scissors' | 'exhibit' | 'nana' | 'eye' | 'crown' | 'saw' | 'secret' | 'push' | 'sleeper' | 'tea' | 'dumbwaiter';
 
 /** The front page of the local paper: this match, as reported. */
 export interface FrontPage {
